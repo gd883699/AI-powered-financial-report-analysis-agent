@@ -1,0 +1,35 @@
+[project]
+name = "agent-learn"
+version = "0.1.0"
+description = "Personal learning knowledge-base Agent built with FastAPI, LangChain, LangGraph, and Milvus Lite."
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115.0",
+  "uvicorn[standard]>=0.30.0",
+  "pydantic-settings>=2.4.0",
+  "python-dotenv>=1.0.1",
+  "langchain>=0.2.14",
+  "langchain-community>=0.2.12",
+  "langchain-text-splitters>=0.2.2",
+  "langchain-openai>=0.1.22",
+  "langgraph>=0.2.14",
+  "pymilvus>=2.4.6",
+  "milvus-lite>=2.4.10",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3.2",
+  "httpx>=0.27.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/learning_agent"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
