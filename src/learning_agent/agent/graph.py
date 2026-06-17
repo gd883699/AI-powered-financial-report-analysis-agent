@@ -58,7 +58,8 @@ def _run_tools(state: AgentState, vector_store: VectorStore) -> AgentState:
 def _answer(state: AgentState, chat_model: Any) -> AgentState:
     chunks = state.get("retrieved_chunks", [])
     context = "\n\n".join(f"来源：{chunk.source_path}\n{chunk.text}" for chunk in chunks)
-    prompt = build_answer_prompt(state["message"], context)
+    tool_results = "\n\n".join(state.get("tool_answer_parts", []))
+    prompt = build_answer_prompt(state["message"], context, tool_results)
     response = chat_model.invoke(prompt)
     content = response.content if hasattr(response, "content") else str(response)
     return {**state, "answer": content}

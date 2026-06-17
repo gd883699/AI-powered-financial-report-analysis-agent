@@ -9,7 +9,7 @@ SYSTEM_PROMPT = """你是一个个人学习教练 Agent。
 """
 
 
-def build_answer_prompt(message: str, context: str) -> str:
+def build_answer_prompt(message: str, context: str, tool_results: str = "") -> str:
     return f"""{SYSTEM_PROMPT}
 
 用户问题：
@@ -17,6 +17,9 @@ def build_answer_prompt(message: str, context: str) -> str:
 
 可用知识库上下文：
 {context if context else "没有检索到相关知识库内容。"}
+
+工具执行结果：
+{tool_results if tool_results else "没有工具执行结果。"}
 
 请给出回答：
 """

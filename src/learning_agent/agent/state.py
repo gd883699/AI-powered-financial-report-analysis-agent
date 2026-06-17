@@ -9,3 +9,4 @@ class AgentState(TypedDict, total=False):
     retrieved_chunks: list[RetrievedChunk]
     answer: str
     tools_used: list[str]
+    tool_answer_parts: list[str]

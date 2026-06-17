@@ -3,7 +3,6 @@ from typing import Any
 
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
-from langchain_community.vectorstores.milvus import Milvus
 
 from learning_agent.agent.graph import run_learning_agent
 from learning_agent.api.schemas import ChatRequest
@@ -24,6 +23,8 @@ def create_app(
     api_key_ready = settings.has_openai_api_key if has_api_key is None else has_api_key
 
     if vector_store is None and settings.has_openai_api_key:
+        from langchain_community.vectorstores.milvus import Milvus
+
         raw_store = Milvus(
             embedding_function=build_embeddings(settings),
             collection_name=settings.milvus_collection,
