@@ -60,3 +60,8 @@ curl -N -X POST http://127.0.0.1:8000/chat/stream \
 3. 接着看 `tools/`，理解 Agent 可以调用哪些确定性能力。
 4. 然后看 `agent/graph.py`，理解 LangGraph 如何组织流程。
 5. 最后看 `api/app.py`，理解 Agent 如何作为服务暴露出去。
+
+更详细的中文学习材料：
+
+- [中文实施计划](docs/superpowers/plans/2026-06-12-personal-learning-knowledge-agent.zh.md)
+- [代码流程学习指南](docs/learning/code-flow.zh.md)
