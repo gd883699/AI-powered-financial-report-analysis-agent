@@ -173,6 +173,38 @@ def test_stream_learning_agent_extracts_text_from_content_blocks():
     assert all(isinstance(text, str) for text in deltas)
 
 
+def test_stream_learning_agent_preserves_string_content_blocks():
+    model = FakeStreamingChatModel(chunks=[AIMessageChunk(content=["hello"])])
+
+    events = collect_events(
+        stream_learning_agent(
+            "你好",
+            InMemoryVectorStore(),
+            model,
+            model_name="deepseek-v4-flash",
+        )
+    )
+
+    assert [event["data"]["text"] for event in events if event["event"] == "delta"] == ["hello"]
+
+
+def test_stream_learning_agent_combines_string_and_text_content_blocks():
+    model = FakeStreamingChatModel(
+        chunks=[AIMessageChunk(content=["a", {"type": "text", "text": "b"}])]
+    )
+
+    events = collect_events(
+        stream_learning_agent(
+            "你好",
+            InMemoryVectorStore(),
+            model,
+            model_name="deepseek-v4-flash",
+        )
+    )
+
+    assert [event["data"]["text"] for event in events if event["event"] == "delta"] == ["ab"]
+
+
 def test_stream_learning_agent_runs_sync_tools_with_to_thread(monkeypatch):
     calls = []
 
