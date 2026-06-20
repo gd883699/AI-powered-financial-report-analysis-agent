@@ -2,13 +2,14 @@ import asyncio
 import logging
 import threading
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
-from learning_agent.agent.streaming import stream_learning_agent
+from learning_agent.agent.streaming import ChatModelStreamError, stream_learning_agent
 from learning_agent.api.errors import ClientError, map_exception
 from learning_agent.api.schemas import ChatRequest, HealthResponse, IndexResult
 from learning_agent.api.sse import format_sse
@@ -58,6 +59,9 @@ class AppRuntime:
         self._chat_failure: RuntimeInitializationError | None = None
         self._vector_lock = threading.Lock()
         self._chat_lock = threading.Lock()
+        self._close_lock = threading.Lock()
+        self._sync_closed = False
+        self._async_closed = False
 
     def ensure_vector_store(self) -> VectorStore:
         if self.vector_store is not None:
@@ -134,6 +138,47 @@ class AppRuntime:
         with self._chat_lock:
             self.chat_model_ready = True
 
+    def close(self) -> None:
+        with self._close_lock:
+            if self._sync_closed:
+                return
+            self._sync_closed = True
+
+        self._close_resource(self.vector_store, "Vector store")
+        if not callable(getattr(self.chat_model, "aclose", None)):
+            self._close_resource(self.chat_model, "Chat model")
+
+    async def aclose(self) -> None:
+        with self._close_lock:
+            if self._async_closed:
+                return
+            self._async_closed = True
+
+        close = getattr(self.chat_model, "aclose", None)
+        if not callable(close):
+            return
+        try:
+            await close()
+        except Exception as exc:
+            logger.error(
+                "Async chat model cleanup failed (%s)",
+                type(exc).__name__,
+            )
+
+    @staticmethod
+    def _close_resource(resource: Any, name: str) -> None:
+        close = getattr(resource, "close", None)
+        if not callable(close):
+            return
+        try:
+            close()
+        except Exception as exc:
+            logger.error(
+                "%s cleanup failed (%s)",
+                name,
+                type(exc).__name__,
+            )
+
 
 def create_app(
     vector_store: VectorStore | None = None,
@@ -145,7 +190,6 @@ def create_app(
     frontend_origin: str | None = None,
 ) -> FastAPI:
     settings = get_settings()
-    app = FastAPI(title=settings.app_name)
     runtime = AppRuntime(
         settings,
         vector_store=vector_store,
@@ -154,6 +198,14 @@ def create_app(
         embedding_model_ready=embedding_model_ready,
         vector_store_ready=vector_store_ready,
     )
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        yield
+        await asyncio.to_thread(runtime.close)
+        await runtime.aclose()
+
+    app = FastAPI(title=settings.app_name, lifespan=lifespan)
     app.state.runtime = runtime
 
     origin = frontend_origin or settings.frontend_origin
@@ -236,8 +288,11 @@ def create_app(
                 ):
                     yield format_sse(item["event"], item["data"])
                 runtime.mark_chat_model_ready()
-            except Exception as exc:
+            except ChatModelStreamError as exc:
                 runtime.mark_chat_model_failed()
+                error = map_exception(exc)
+                yield format_sse("error", error.__dict__)
+            except Exception as exc:
                 error = map_exception(exc)
                 yield format_sse("error", error.__dict__)
 

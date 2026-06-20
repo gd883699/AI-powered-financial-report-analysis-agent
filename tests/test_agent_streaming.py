@@ -4,7 +4,7 @@ import pytest
 from langchain_core.messages import AIMessageChunk
 
 from learning_agent.agent.graph import run_tools
-from learning_agent.agent.streaming import stream_learning_agent
+from learning_agent.agent.streaming import ChatModelStreamError, stream_learning_agent
 from learning_agent.knowledge.documents import DocumentChunk
 from learning_agent.knowledge.retriever import InMemoryVectorStore
 
@@ -30,6 +30,24 @@ class CancellingChatModel:
         if False:
             yield AIMessageChunk(content="")
         raise asyncio.CancelledError
+
+
+class FailingChatModel:
+    async def astream(self, prompt: str):
+        if False:
+            yield AIMessageChunk(content="")
+        raise RuntimeError("model stream failed")
+
+
+class FailingVectorStore:
+    def search(self, query: str, limit: int = 4):
+        raise RuntimeError("vector search failed")
+
+
+class InvalidChunk:
+    @property
+    def content(self):
+        raise RuntimeError("chunk parsing failed")
 
 
 def collect_events(generator):
@@ -237,3 +255,45 @@ def test_stream_learning_agent_propagates_cancellation():
                 model_name="deepseek-v4-flash",
             )
         )
+
+
+def test_stream_learning_agent_wraps_chat_model_stream_failure():
+    with pytest.raises(ChatModelStreamError):
+        collect_events(
+            stream_learning_agent(
+                "你好",
+                InMemoryVectorStore(),
+                FailingChatModel(),
+                model_name="deepseek-v4-flash",
+            )
+        )
+
+
+def test_stream_learning_agent_does_not_wrap_retrieval_failure():
+    with pytest.raises(RuntimeError, match="vector search failed") as exc_info:
+        collect_events(
+            stream_learning_agent(
+                "根据我的笔记解释 LangGraph",
+                FailingVectorStore(),
+                FakeStreamingChatModel(),
+                model_name="deepseek-v4-flash",
+            )
+        )
+
+    assert not isinstance(exc_info.value, ChatModelStreamError)
+
+
+def test_stream_learning_agent_does_not_wrap_chunk_processing_failure():
+    model = FakeStreamingChatModel(chunks=[InvalidChunk()])
+
+    with pytest.raises(RuntimeError, match="chunk parsing failed") as exc_info:
+        collect_events(
+            stream_learning_agent(
+                "你好",
+                InMemoryVectorStore(),
+                model,
+                model_name="deepseek-v4-flash",
+            )
+        )
+
+    assert not isinstance(exc_info.value, ChatModelStreamError)

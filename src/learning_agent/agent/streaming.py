@@ -14,6 +14,10 @@ class StreamEvent(TypedDict):
     data: dict[str, Any]
 
 
+class ChatModelStreamError(RuntimeError):
+    pass
+
+
 def _event(name: str, data: dict[str, Any]) -> StreamEvent:
     return {"event": name, "data": data}
 
@@ -66,7 +70,19 @@ async def stream_learning_agent(
     prompt = build_answer_prompt(message, context, tool_results)
 
     yield _event("status", {"stage": "generating", "message": "正在生成回答"})
-    async for chunk in chat_model.astream(prompt):
+    try:
+        chunks = chat_model.astream(prompt).__aiter__()
+    except Exception:
+        raise ChatModelStreamError("chat model stream failed") from None
+
+    while True:
+        try:
+            chunk = await anext(chunks)
+        except StopAsyncIteration:
+            break
+        except Exception:
+            raise ChatModelStreamError("chat model stream failed") from None
+
         text = _chunk_text(chunk)
         if text:
             yield _event("delta", {"text": text})

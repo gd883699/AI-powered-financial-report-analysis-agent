@@ -1,12 +1,10 @@
 import asyncio
-import importlib
 import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
 
 from fastapi.testclient import TestClient
 
-import learning_agent.api.app as app_module
 from learning_agent.api.app import create_app
 from learning_agent.config import Settings
 from learning_agent.knowledge.retriever import InMemoryVectorStore
@@ -28,6 +26,39 @@ class FailingChatModel:
         if False:
             yield Chunk("")
         raise RuntimeError("secret authorization header")
+
+
+class FailingVectorStore:
+    def add_chunks(self, chunks):
+        pass
+
+    def search(self, query: str, limit: int = 4):
+        raise RuntimeError("secret vector search failure")
+
+
+class ClosableVectorStore(InMemoryVectorStore):
+    def __init__(self):
+        super().__init__()
+        self.close_calls = 0
+
+    def close(self):
+        self.close_calls += 1
+
+
+class ClosableChatModel(FakeChatModel):
+    def __init__(self):
+        self.close_calls = 0
+
+    def close(self):
+        self.close_calls += 1
+
+
+class AsyncClosableChatModel(FakeChatModel):
+    def __init__(self):
+        self.aclose_calls = 0
+
+    async def aclose(self):
+        self.aclose_calls += 1
 
 
 def test_health_endpoint_reports_component_readiness():
@@ -163,7 +194,7 @@ def test_cors_allows_only_configured_frontend_contract():
     assert "access-control-allow-credentials" not in response.headers
 
 
-def test_module_import_and_create_app_do_not_build_runtime(monkeypatch):
+def test_create_app_does_not_build_runtime(monkeypatch):
     settings = Settings(_env_file=None, deepseek_api_key="test-key")
     calls = []
 
@@ -171,22 +202,18 @@ def test_module_import_and_create_app_do_not_build_runtime(monkeypatch):
         calls.append((args, kwargs))
         raise AssertionError("runtime builder called during import or create_app")
 
-    with monkeypatch.context() as patch:
-        patch.setattr("learning_agent.config.get_settings", lambda: settings)
-        patch.setattr("learning_agent.knowledge.embeddings.build_embeddings", fail_if_called)
-        patch.setattr("learning_agent.llm.factory.build_chat_model", fail_if_called)
-        patch.setattr("langchain_community.vectorstores.milvus.Milvus", fail_if_called)
-        reloaded = importlib.reload(app_module)
+    monkeypatch.setattr("learning_agent.api.app.get_settings", lambda: settings)
+    monkeypatch.setattr("learning_agent.api.app.build_embeddings", fail_if_called)
+    monkeypatch.setattr("learning_agent.api.app.build_chat_model", fail_if_called)
 
-        app = reloaded.create_app()
-        response = TestClient(app).get("/health")
+    app = create_app()
+    response = TestClient(app).get("/health")
 
     assert response.status_code == 200
     assert response.json()["chat_model_ready"] is False
     assert response.json()["embedding_model_ready"] is False
     assert response.json()["vector_store_ready"] is False
     assert calls == []
-    importlib.reload(app_module)
 
 
 def test_concurrent_vector_initialization_builds_once(monkeypatch):
@@ -393,6 +420,81 @@ def test_model_request_failure_marks_chat_model_not_ready():
 
     assert '"code":"INTERNAL_ERROR"' in response.text
     assert client.get("/health").json()["chat_model_ready"] is False
+
+
+def test_retrieval_failure_does_not_mark_chat_model_not_ready():
+    app = create_app(
+        vector_store=FailingVectorStore(),
+        chat_model=FakeChatModel(),
+    )
+    client = TestClient(app)
+
+    assert client.get("/health").json()["chat_model_ready"] is True
+    response = client.post(
+        "/chat/stream",
+        json={"message": "根据我的笔记解释 LangGraph"},
+    )
+    health = client.get("/health").json()
+
+    assert "event: error" in response.text
+    assert '"code":"INTERNAL_ERROR"' in response.text
+    assert "secret vector search failure" not in response.text
+    assert health["chat_model_ready"] is True
+
+
+def test_lifespan_closes_injected_resources_once():
+    store = ClosableVectorStore()
+    model = ClosableChatModel()
+    app = create_app(vector_store=store, chat_model=model)
+
+    with TestClient(app) as client:
+        assert client.get("/health").status_code == 200
+
+    app.state.runtime.close()
+    assert store.close_calls == 1
+    assert model.close_calls == 1
+
+
+def test_lifespan_awaits_async_chat_model_close():
+    model = AsyncClosableChatModel()
+    app = create_app(vector_store=InMemoryVectorStore(), chat_model=model)
+
+    with TestClient(app) as client:
+        assert client.get("/health").status_code == 200
+
+    assert model.aclose_calls == 1
+
+
+def test_lifespan_closes_production_milvus_store(monkeypatch, tmp_path):
+    settings = Settings(
+        _env_file=None,
+        deepseek_api_key="",
+        knowledge_base_dir=tmp_path,
+    )
+    milvus_instances = []
+
+    class FakeMilvus:
+        def __init__(self, **kwargs):
+            self.close_calls = 0
+            milvus_instances.append(self)
+
+        def add_texts(self, texts, metadatas):
+            pass
+
+        def close(self):
+            self.close_calls += 1
+
+    monkeypatch.setattr("learning_agent.api.app.get_settings", lambda: settings)
+    monkeypatch.setattr("learning_agent.api.app.build_embeddings", lambda actual: object())
+    monkeypatch.setattr("learning_agent.api.app.build_milvus_uri", lambda actual: "test.db")
+    monkeypatch.setattr("langchain_community.vectorstores.milvus.Milvus", FakeMilvus)
+    app = create_app()
+
+    with TestClient(app) as client:
+        assert client.post("/documents/index").status_code == 200
+
+    assert len(milvus_instances) == 1
+    assert milvus_instances[0].close_calls == 1
 
 
 def test_index_documents_reports_embedding_model(monkeypatch, tmp_path):

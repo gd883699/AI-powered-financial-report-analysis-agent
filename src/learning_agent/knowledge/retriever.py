@@ -66,3 +66,13 @@ class MilvusVectorStore:
             )
             for doc, score in docs_with_scores
         ]
+
+    def close(self) -> None:
+        close = getattr(self._vector_store, "close", None)
+        if callable(close):
+            close()
+            return
+
+        disconnect = getattr(self._vector_store, "disconnect", None)
+        if callable(disconnect):
+            disconnect()
