@@ -30,7 +30,7 @@ def route_tools(state: AgentState) -> AgentState:
     return {**state, "selected_tools": choose_tools(state["message"])}
 
 
-def _run_tools(state: AgentState, vector_store: VectorStore) -> AgentState:
+def run_tools(state: AgentState, vector_store: VectorStore) -> AgentState:
     selected = state.get("selected_tools", [])
     retrieved_chunks = []
     tools_used = []
@@ -68,7 +68,7 @@ def _answer(state: AgentState, chat_model: Any) -> AgentState:
 def build_graph(vector_store: VectorStore, chat_model: Any):
     graph = StateGraph(AgentState)
     graph.add_node("route_tools", route_tools)
-    graph.add_node("run_tools", lambda state: _run_tools(state, vector_store))
+    graph.add_node("run_tools", lambda state: run_tools(state, vector_store))
     graph.add_node("answer", lambda state: _answer(state, chat_model))
     graph.set_entry_point("route_tools")
     graph.add_edge("route_tools", "run_tools")
