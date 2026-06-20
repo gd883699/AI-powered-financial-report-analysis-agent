@@ -13,18 +13,29 @@ class ChatRequest(BaseModel):
         return value
 
 
+class HealthResponse(BaseModel):
+    status: str
+    chat_model_ready: bool
+    embedding_model_ready: bool
+    vector_store_ready: bool
+    chat_model: str
+
+
 class SourceReference(BaseModel):
     path: str
     title: str | None = None
     chunk_id: str
+    excerpt: str
 
 
 class IndexResult(BaseModel):
     files_indexed: int
     chunks_indexed: int
+    embedding_model: str
     message: str
 
 
 class AgentResponseMetadata(BaseModel):
     sources: list[SourceReference] = Field(default_factory=list)
     tools_used: list[str] = Field(default_factory=list)
+    model: str

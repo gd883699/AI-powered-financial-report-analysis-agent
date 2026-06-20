@@ -54,3 +54,24 @@ def test_create_app_with_deepseek_key_builds_chat_model(monkeypatch):
     assert response.status_code == 200
     assert response.json()["has_chat_api_key"] is True
     assert built_with == [settings]
+
+
+def test_index_documents_reports_embedding_model(monkeypatch, tmp_path):
+    knowledge_base = tmp_path / "knowledge_base"
+    knowledge_base.mkdir()
+    (knowledge_base / "agent.md").write_text("# Agent\n\nAgent notes.", encoding="utf-8")
+    settings = Settings(
+        _env_file=None,
+        knowledge_base_dir=knowledge_base,
+        embedding_model="BAAI/bge-small-zh-v1.5",
+    )
+
+    monkeypatch.setattr("learning_agent.api.app.get_settings", lambda: settings)
+
+    app = create_app(vector_store=InMemoryVectorStore())
+    client = TestClient(app)
+
+    response = client.post("/documents/index")
+
+    assert response.status_code == 200
+    assert response.json()["embedding_model"] == "BAAI/bge-small-zh-v1.5"

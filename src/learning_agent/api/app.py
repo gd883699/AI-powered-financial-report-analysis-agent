@@ -34,7 +34,7 @@ def create_app(
 
     @app.post("/documents/index")
     def index_documents():
-        return index_markdown_directory(settings.knowledge_base_dir, store)
+        return index_markdown_directory(settings.knowledge_base_dir, store, settings.embedding_model)
 
     @app.post("/chat/stream")
     def chat_stream(request: ChatRequest) -> StreamingResponse:
