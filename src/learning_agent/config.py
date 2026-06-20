@@ -7,12 +7,16 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     app_name: str = "Personal Learning Knowledge Agent"
-    openai_api_key: str = Field(default="", validation_alias="OPENAI_API_KEY")
-    chat_model: str = Field(default="gpt-4.1-mini", validation_alias="CHAT_MODEL")
-    embedding_model: str = Field(default="text-embedding-3-small", validation_alias="EMBEDDING_MODEL")
+    llm_provider: str = Field(default="deepseek", validation_alias="LLM_PROVIDER")
+    deepseek_api_key: str = Field(default="", validation_alias="DEEPSEEK_API_KEY")
+    deepseek_base_url: str = Field(default="https://api.deepseek.com", validation_alias="DEEPSEEK_BASE_URL")
+    chat_model: str = Field(default="deepseek-v4-flash", validation_alias="CHAT_MODEL")
+    embedding_provider: str = Field(default="local", validation_alias="EMBEDDING_PROVIDER")
+    embedding_model: str = Field(default="BAAI/bge-small-zh-v1.5", validation_alias="EMBEDDING_MODEL")
+    frontend_origin: str = Field(default="http://localhost:5173", validation_alias="FRONTEND_ORIGIN")
     knowledge_base_dir: Path = Field(default=Path("knowledge_base"), validation_alias="KNOWLEDGE_BASE_DIR")
     data_dir: Path = Field(default=Path(".data"), validation_alias="DATA_DIR")
-    milvus_collection: str = Field(default="learning_notes", validation_alias="MILVUS_COLLECTION")
+    milvus_collection: str = Field(default="learning_notes_bge_v1", validation_alias="MILVUS_COLLECTION")
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -22,8 +26,8 @@ class Settings(BaseSettings):
     )
 
     @property
-    def has_openai_api_key(self) -> bool:
-        return bool(self.openai_api_key.strip())
+    def has_chat_api_key(self) -> bool:
+        return bool(self.deepseek_api_key.strip())
 
     @property
     def milvus_db_path(self) -> Path:
