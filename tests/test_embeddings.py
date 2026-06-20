@@ -1,7 +1,10 @@
+import asyncio
+
 import pytest
+from langchain_core.embeddings import Embeddings
 
 from learning_agent.config import Settings
-from learning_agent.knowledge.embeddings import build_embeddings
+from learning_agent.knowledge.embeddings import LocalBgeEmbeddings, build_embeddings
 
 
 class Encoded:
@@ -66,6 +69,33 @@ def test_embed_documents_normalizes_multiple_texts():
         }
     ]
     assert vectors == [[0.1, 0.2], [0.1, 0.2]]
+
+
+def test_embed_documents_skips_model_for_empty_list():
+    settings = Settings(_env_file=None, embedding_provider="local")
+
+    embeddings = build_embeddings(settings, model_class=FakeSentenceTransformer)
+    vectors = embeddings.embed_documents([])
+
+    model = FakeSentenceTransformer.instances[-1]
+    assert vectors == []
+    assert model.calls == []
+
+
+def test_local_bge_embeddings_implements_langchain_sync_and_async_interface():
+    settings = Settings(_env_file=None, embedding_provider="local")
+    embeddings = build_embeddings(settings, model_class=FakeSentenceTransformer)
+
+    assert isinstance(embeddings, Embeddings)
+    assert isinstance(embeddings, LocalBgeEmbeddings)
+
+    sync_documents = embeddings.embed_documents(["LangGraph", "Milvus"])
+    async_documents = asyncio.run(embeddings.aembed_documents(["LangGraph", "Milvus"]))
+    sync_query = embeddings.embed_query("LangGraph")
+    async_query = asyncio.run(embeddings.aembed_query("LangGraph"))
+
+    assert async_documents == sync_documents
+    assert async_query == sync_query
 
 
 def test_build_embeddings_rejects_unsupported_provider():

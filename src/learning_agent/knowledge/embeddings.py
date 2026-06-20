@@ -1,14 +1,18 @@
+from langchain_core.embeddings import Embeddings
+
 from learning_agent.config import Settings
 
 
 QUERY_INSTRUCTION = "为这个句子生成表示以用于检索相关文章："
 
 
-class LocalBgeEmbeddings:
+class LocalBgeEmbeddings(Embeddings):
     def __init__(self, model):
         self.model = model
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        if not texts:
+            return []
         return self.model.encode(texts, normalize_embeddings=True).tolist()
 
     def embed_query(self, text: str) -> list[float]:
