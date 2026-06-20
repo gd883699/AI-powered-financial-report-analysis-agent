@@ -1,3 +1,6 @@
+import asyncio
+import logging
+import threading
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -9,15 +12,127 @@ from learning_agent.agent.streaming import stream_learning_agent
 from learning_agent.api.errors import ClientError, map_exception
 from learning_agent.api.schemas import ChatRequest, HealthResponse, IndexResult
 from learning_agent.api.sse import format_sse
-from learning_agent.config import get_settings
+from learning_agent.config import Settings, get_settings
 from learning_agent.knowledge.embeddings import build_embeddings
 from learning_agent.knowledge.indexer import index_markdown_directory
-from learning_agent.knowledge.retriever import (
-    InMemoryVectorStore,
-    MilvusVectorStore,
-    VectorStore,
-)
+from learning_agent.knowledge.retriever import MilvusVectorStore, VectorStore
 from learning_agent.llm.factory import build_chat_model, build_milvus_uri
+
+
+logger = logging.getLogger(__name__)
+
+
+class RuntimeInitializationError(RuntimeError):
+    pass
+
+
+class ChatModelNotConfigured(RuntimeInitializationError):
+    pass
+
+
+class AppRuntime:
+    def __init__(
+        self,
+        settings: Settings,
+        vector_store: VectorStore | None = None,
+        chat_model: Any | None = None,
+        chat_model_ready: bool | None = None,
+        embedding_model_ready: bool | None = None,
+        vector_store_ready: bool | None = None,
+    ) -> None:
+        self.settings = settings
+        self.vector_store = vector_store
+        self.chat_model = chat_model
+        self.chat_model_ready = (
+            chat_model_ready if chat_model_ready is not None else chat_model is not None
+        )
+        self.embedding_model_ready = (
+            embedding_model_ready
+            if embedding_model_ready is not None
+            else vector_store is not None
+        )
+        self.vector_store_ready = (
+            vector_store_ready if vector_store_ready is not None else vector_store is not None
+        )
+        self._vector_failure: RuntimeInitializationError | None = None
+        self._chat_failure: RuntimeInitializationError | None = None
+        self._vector_lock = threading.Lock()
+        self._chat_lock = threading.Lock()
+
+    def ensure_vector_store(self) -> VectorStore:
+        if self.vector_store is not None:
+            return self.vector_store
+        if self._vector_failure is not None:
+            raise self._vector_failure
+
+        with self._vector_lock:
+            if self.vector_store is not None:
+                return self.vector_store
+            if self._vector_failure is not None:
+                raise self._vector_failure
+
+            try:
+                from langchain_community.vectorstores.milvus import Milvus
+
+                embeddings = build_embeddings(self.settings)
+                raw_store = Milvus(
+                    embedding_function=embeddings,
+                    collection_name=self.settings.milvus_collection,
+                    connection_args={"uri": build_milvus_uri(self.settings)},
+                    auto_id=True,
+                )
+                self.vector_store = MilvusVectorStore(raw_store)
+                self.embedding_model_ready = True
+                self.vector_store_ready = True
+                return self.vector_store
+            except Exception as exc:
+                self.embedding_model_ready = False
+                self.vector_store_ready = False
+                self._vector_failure = RuntimeInitializationError(
+                    "vector runtime initialization failed"
+                )
+                logger.error(
+                    "Vector runtime initialization failed (%s)",
+                    type(exc).__name__,
+                )
+                raise self._vector_failure from None
+
+    def ensure_chat_model(self) -> Any:
+        if self.chat_model is not None:
+            return self.chat_model
+        if not self.settings.has_chat_api_key:
+            raise ChatModelNotConfigured("chat model is not configured")
+        if self._chat_failure is not None:
+            raise self._chat_failure
+
+        with self._chat_lock:
+            if self.chat_model is not None:
+                return self.chat_model
+            if self._chat_failure is not None:
+                raise self._chat_failure
+
+            try:
+                self.chat_model = build_chat_model(self.settings)
+                self.chat_model_ready = True
+                return self.chat_model
+            except Exception as exc:
+                self.chat_model_ready = False
+                self._chat_failure = RuntimeInitializationError(
+                    "chat model initialization failed"
+                )
+                logger.error(
+                    "Chat model initialization failed (%s)",
+                    type(exc).__name__,
+                )
+                raise self._chat_failure from None
+
+    def mark_chat_model_failed(self) -> None:
+        with self._chat_lock:
+            self.chat_model_ready = False
+
+    def mark_chat_model_ready(self) -> None:
+        with self._chat_lock:
+            self.chat_model_ready = True
 
 
 def create_app(
@@ -31,6 +146,15 @@ def create_app(
 ) -> FastAPI:
     settings = get_settings()
     app = FastAPI(title=settings.app_name)
+    runtime = AppRuntime(
+        settings,
+        vector_store=vector_store,
+        chat_model=chat_model,
+        chat_model_ready=chat_model_ready,
+        embedding_model_ready=embedding_model_ready,
+        vector_store_ready=vector_store_ready,
+    )
+    app.state.runtime = runtime
 
     origin = frontend_origin or settings.frontend_origin
     app.add_middleware(
@@ -41,61 +165,27 @@ def create_app(
         allow_headers=["Content-Type"],
     )
 
-    model = chat_model
-    store = vector_store
-    resolved_chat_ready = chat_model_ready if chat_model_ready is not None else model is not None
-    resolved_embedding_ready = (
-        embedding_model_ready if embedding_model_ready is not None else store is not None
-    )
-    resolved_vector_ready = (
-        vector_store_ready if vector_store_ready is not None else store is not None
-    )
-
-    if model is None and settings.has_chat_api_key:
-        try:
-            model = build_chat_model(settings)
-            resolved_chat_ready = True
-        except Exception:
-            resolved_chat_ready = False
-
-    if store is None:
-        try:
-            from langchain_community.vectorstores.milvus import Milvus
-
-            embeddings = build_embeddings(settings)
-            raw_store = Milvus(
-                embedding_function=embeddings,
-                collection_name=settings.milvus_collection,
-                connection_args={"uri": build_milvus_uri(settings)},
-                auto_id=True,
-            )
-            store = MilvusVectorStore(raw_store)
-            resolved_embedding_ready = True
-            resolved_vector_ready = True
-        except Exception:
-            store = InMemoryVectorStore()
-            resolved_embedding_ready = False
-            resolved_vector_ready = False
-
     resolved_model_name = chat_model_name or settings.chat_model
 
     @app.get("/health", response_model=HealthResponse)
     def health() -> HealthResponse:
         return HealthResponse(
             status="ok",
-            chat_model_ready=resolved_chat_ready,
-            embedding_model_ready=resolved_embedding_ready,
-            vector_store_ready=resolved_vector_ready,
+            chat_model_ready=runtime.chat_model_ready,
+            embedding_model_ready=runtime.embedding_model_ready,
+            vector_store_ready=runtime.vector_store_ready,
             chat_model=resolved_model_name,
         )
 
     @app.post("/documents/index", response_model=IndexResult)
     def index_documents() -> IndexResult:
-        if not resolved_embedding_ready or not resolved_vector_ready:
+        try:
+            store = runtime.ensure_vector_store()
+        except RuntimeInitializationError:
             raise HTTPException(
                 status_code=503,
                 detail="本地 Embedding 或向量库尚未就绪。",
-            )
+            ) from None
         return index_markdown_directory(
             settings.knowledge_base_dir,
             store,
@@ -105,11 +195,35 @@ def create_app(
     @app.post("/chat/stream")
     def chat_stream(request: ChatRequest) -> StreamingResponse:
         async def events() -> AsyncIterator[str]:
-            if model is None:
+            if runtime.chat_model is None and not settings.has_chat_api_key:
                 error = ClientError(
                     code="MODEL_NOT_CONFIGURED",
                     message="聊天模型尚未配置，请检查 DeepSeek API Key。",
                 )
+                yield format_sse("error", error.__dict__)
+                return
+
+            try:
+                store = await asyncio.to_thread(runtime.ensure_vector_store)
+            except RuntimeInitializationError:
+                error = ClientError(
+                    code="VECTOR_STORE_NOT_READY",
+                    message="本地知识库尚未就绪，请稍后重试。",
+                )
+                yield format_sse("error", error.__dict__)
+                return
+
+            try:
+                model = await asyncio.to_thread(runtime.ensure_chat_model)
+            except ChatModelNotConfigured:
+                error = ClientError(
+                    code="MODEL_NOT_CONFIGURED",
+                    message="聊天模型尚未配置，请检查 DeepSeek API Key。",
+                )
+                yield format_sse("error", error.__dict__)
+                return
+            except RuntimeInitializationError as exc:
+                error = map_exception(exc)
                 yield format_sse("error", error.__dict__)
                 return
 
@@ -121,7 +235,9 @@ def create_app(
                     model_name=resolved_model_name,
                 ):
                     yield format_sse(item["event"], item["data"])
+                runtime.mark_chat_model_ready()
             except Exception as exc:
+                runtime.mark_chat_model_failed()
                 error = map_exception(exc)
                 yield format_sse("error", error.__dict__)
 
