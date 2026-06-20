@@ -9,8 +9,8 @@ from learning_agent.api.schemas import ChatRequest
 from learning_agent.api.sse import format_sse
 from learning_agent.config import get_settings
 from learning_agent.knowledge.indexer import index_markdown_directory
-from learning_agent.knowledge.retriever import InMemoryVectorStore, MilvusVectorStore, VectorStore
-from learning_agent.llm.factory import build_chat_model, build_embeddings, build_milvus_uri
+from learning_agent.knowledge.retriever import InMemoryVectorStore, VectorStore
+from learning_agent.llm.factory import build_chat_model, build_milvus_uri
 
 
 def create_app(
@@ -22,18 +22,7 @@ def create_app(
     app = FastAPI(title=settings.app_name)
     chat_api_key_ready = settings.has_chat_api_key if has_api_key is None else has_api_key
 
-    if vector_store is None and settings.has_chat_api_key:
-        from langchain_community.vectorstores.milvus import Milvus
-
-        raw_store = Milvus(
-            embedding_function=build_embeddings(settings),
-            collection_name=settings.milvus_collection,
-            connection_args={"uri": build_milvus_uri(settings)},
-            auto_id=True,
-        )
-        store = MilvusVectorStore(raw_store)
-    else:
-        store = vector_store or InMemoryVectorStore()
+    store = vector_store or InMemoryVectorStore()
 
     model = chat_model
     if model is None and settings.has_chat_api_key:

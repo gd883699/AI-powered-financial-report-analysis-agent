@@ -1,14 +1,15 @@
-from langchain_openai import ChatOpenAI, OpenAIEmbeddings
+from langchain_openai import ChatOpenAI
 
 from learning_agent.config import Settings
 
 
 def build_chat_model(settings: Settings) -> ChatOpenAI:
-    return ChatOpenAI(model=settings.chat_model, api_key=settings.openai_api_key, streaming=True)
-
-
-def build_embeddings(settings: Settings) -> OpenAIEmbeddings:
-    return OpenAIEmbeddings(model=settings.embedding_model, api_key=settings.openai_api_key)
+    return ChatOpenAI(
+        model=settings.chat_model,
+        api_key=settings.deepseek_api_key,
+        base_url=settings.deepseek_base_url,
+        streaming=True,
+    )
 
 
 def build_milvus_uri(settings: Settings) -> str:

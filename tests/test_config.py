@@ -34,3 +34,17 @@ def test_settings_detect_api_key_readiness(tmp_path: Path):
 
     assert ready.has_chat_api_key is True
     assert missing.has_chat_api_key is False
+
+
+def test_settings_read_provider_values_from_environment(monkeypatch):
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "environment-key")
+    monkeypatch.setenv("CHAT_MODEL", "environment-chat-model")
+    monkeypatch.setenv("EMBEDDING_MODEL", "environment-embedding-model")
+    monkeypatch.setenv("FRONTEND_ORIGIN", "https://frontend.example.com")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.deepseek_api_key == "environment-key"
+    assert settings.chat_model == "environment-chat-model"
+    assert settings.embedding_model == "environment-embedding-model"
+    assert settings.frontend_origin == "https://frontend.example.com"
