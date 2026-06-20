@@ -1,60 +1,138 @@
-from collections.abc import Iterator
+from collections.abc import AsyncIterator
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
-from learning_agent.agent.graph import run_learning_agent
-from learning_agent.api.schemas import ChatRequest
+from learning_agent.agent.streaming import stream_learning_agent
+from learning_agent.api.errors import ClientError, map_exception
+from learning_agent.api.schemas import ChatRequest, HealthResponse, IndexResult
 from learning_agent.api.sse import format_sse
 from learning_agent.config import get_settings
+from learning_agent.knowledge.embeddings import build_embeddings
 from learning_agent.knowledge.indexer import index_markdown_directory
-from learning_agent.knowledge.retriever import InMemoryVectorStore, VectorStore
-from learning_agent.llm.factory import build_chat_model
+from learning_agent.knowledge.retriever import (
+    InMemoryVectorStore,
+    MilvusVectorStore,
+    VectorStore,
+)
+from learning_agent.llm.factory import build_chat_model, build_milvus_uri
 
 
 def create_app(
     vector_store: VectorStore | None = None,
     chat_model: Any | None = None,
-    has_api_key: bool | None = None,
+    chat_model_ready: bool | None = None,
+    embedding_model_ready: bool | None = None,
+    vector_store_ready: bool | None = None,
+    chat_model_name: str | None = None,
+    frontend_origin: str | None = None,
 ) -> FastAPI:
     settings = get_settings()
     app = FastAPI(title=settings.app_name)
-    chat_api_key_ready = settings.has_chat_api_key if has_api_key is None else has_api_key
 
-    store = vector_store or InMemoryVectorStore()
+    origin = frontend_origin or settings.frontend_origin
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[origin],
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type"],
+    )
 
     model = chat_model
+    store = vector_store
+    resolved_chat_ready = chat_model_ready if chat_model_ready is not None else model is not None
+    resolved_embedding_ready = (
+        embedding_model_ready if embedding_model_ready is not None else store is not None
+    )
+    resolved_vector_ready = (
+        vector_store_ready if vector_store_ready is not None else store is not None
+    )
+
     if model is None and settings.has_chat_api_key:
-        model = build_chat_model(settings)
+        try:
+            model = build_chat_model(settings)
+            resolved_chat_ready = True
+        except Exception:
+            resolved_chat_ready = False
 
-    @app.get("/health")
-    def health() -> dict[str, object]:
-        return {"status": "ok", "has_chat_api_key": chat_api_key_ready}
+    if store is None:
+        try:
+            from langchain_community.vectorstores.milvus import Milvus
 
-    @app.post("/documents/index")
-    def index_documents():
-        return index_markdown_directory(settings.knowledge_base_dir, store, settings.embedding_model)
+            embeddings = build_embeddings(settings)
+            raw_store = Milvus(
+                embedding_function=embeddings,
+                collection_name=settings.milvus_collection,
+                connection_args={"uri": build_milvus_uri(settings)},
+                auto_id=True,
+            )
+            store = MilvusVectorStore(raw_store)
+            resolved_embedding_ready = True
+            resolved_vector_ready = True
+        except Exception:
+            store = InMemoryVectorStore()
+            resolved_embedding_ready = False
+            resolved_vector_ready = False
+
+    resolved_model_name = chat_model_name or settings.chat_model
+
+    @app.get("/health", response_model=HealthResponse)
+    def health() -> HealthResponse:
+        return HealthResponse(
+            status="ok",
+            chat_model_ready=resolved_chat_ready,
+            embedding_model_ready=resolved_embedding_ready,
+            vector_store_ready=resolved_vector_ready,
+            chat_model=resolved_model_name,
+        )
+
+    @app.post("/documents/index", response_model=IndexResult)
+    def index_documents() -> IndexResult:
+        if not resolved_embedding_ready or not resolved_vector_ready:
+            raise HTTPException(
+                status_code=503,
+                detail="本地 Embedding 或向量库尚未就绪。",
+            )
+        return index_markdown_directory(
+            settings.knowledge_base_dir,
+            store,
+            settings.embedding_model,
+        )
 
     @app.post("/chat/stream")
     def chat_stream(request: ChatRequest) -> StreamingResponse:
-        def events() -> Iterator[str]:
+        async def events() -> AsyncIterator[str]:
+            if model is None:
+                error = ClientError(
+                    code="MODEL_NOT_CONFIGURED",
+                    message="聊天模型尚未配置，请检查 DeepSeek API Key。",
+                )
+                yield format_sse("error", error.__dict__)
+                return
+
             try:
-                if model is None:
-                    yield format_sse("error", {"message": "chat model is not configured"})
-                    return
-
-                result = run_learning_agent(request.message, store, model)
-                yield format_sse("delta", {"text": result.get("answer", "")})
-                sources = [
-                    {"path": chunk.source_path, "title": None, "chunk_id": chunk.chunk_id}
-                    for chunk in result.get("retrieved_chunks", [])
-                ]
-                yield format_sse("metadata", {"sources": sources, "tools_used": result.get("tools_used", [])})
+                async for item in stream_learning_agent(
+                    request.message,
+                    store,
+                    model,
+                    model_name=resolved_model_name,
+                ):
+                    yield format_sse(item["event"], item["data"])
             except Exception as exc:
-                yield format_sse("error", {"message": str(exc)})
+                error = map_exception(exc)
+                yield format_sse("error", error.__dict__)
 
-        return StreamingResponse(events(), media_type="text/event-stream")
+        return StreamingResponse(
+            events(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
 
     return app
 
