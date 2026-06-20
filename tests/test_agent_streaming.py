@@ -1,18 +1,21 @@
 import asyncio
 
+import pytest
+from langchain_core.messages import AIMessageChunk
+
+from learning_agent.agent.graph import run_tools
 from learning_agent.agent.streaming import stream_learning_agent
 from learning_agent.knowledge.documents import DocumentChunk
 from learning_agent.knowledge.retriever import InMemoryVectorStore
 
 
-class Chunk:
-    def __init__(self, content: str):
-        self.content = content
-
-
 class FakeStreamingChatModel:
     def __init__(self, chunks: list[object] | None = None, expected_prompt: str | None = None):
-        self.chunks = chunks or [Chunk("这是"), Chunk("流式"), Chunk("回答")]
+        self.chunks = chunks or [
+            AIMessageChunk(content="这是"),
+            AIMessageChunk(content="流式"),
+            AIMessageChunk(content="回答"),
+        ]
         self.expected_prompt = expected_prompt
 
     async def astream(self, prompt: str):
@@ -20,6 +23,13 @@ class FakeStreamingChatModel:
             assert self.expected_prompt in prompt
         for chunk in self.chunks:
             yield chunk
+
+
+class CancellingChatModel:
+    async def astream(self, prompt: str):
+        if False:
+            yield AIMessageChunk(content="")
+        raise asyncio.CancelledError
 
 
 def collect_events(generator):
@@ -116,7 +126,14 @@ def test_stream_learning_agent_reports_empty_sources_without_retrieval():
 
 
 def test_stream_learning_agent_skips_empty_chunk_content():
-    model = FakeStreamingChatModel(chunks=[Chunk("开始"), Chunk(""), "", Chunk("结束")])
+    model = FakeStreamingChatModel(
+        chunks=[
+            AIMessageChunk(content="开始"),
+            AIMessageChunk(content=""),
+            "",
+            AIMessageChunk(content="结束"),
+        ]
+    )
 
     events = collect_events(
         stream_learning_agent(
@@ -128,3 +145,63 @@ def test_stream_learning_agent_skips_empty_chunk_content():
     )
 
     assert [event["data"]["text"] for event in events if event["event"] == "delta"] == ["开始", "结束"]
+
+
+def test_stream_learning_agent_extracts_text_from_content_blocks():
+    model = FakeStreamingChatModel(
+        chunks=[
+            AIMessageChunk(
+                content=[
+                    {"type": "text", "text": "你好"},
+                    {"type": "image_url", "image_url": "https://example.com/image.png"},
+                ]
+            )
+        ]
+    )
+
+    events = collect_events(
+        stream_learning_agent(
+            "你好",
+            InMemoryVectorStore(),
+            model,
+            model_name="deepseek-v4-flash",
+        )
+    )
+
+    deltas = [event["data"]["text"] for event in events if event["event"] == "delta"]
+    assert deltas == ["你好"]
+    assert all(isinstance(text, str) for text in deltas)
+
+
+def test_stream_learning_agent_runs_sync_tools_with_to_thread(monkeypatch):
+    calls = []
+
+    async def recording_to_thread(function, *args):
+        calls.append((function, args))
+        return function(*args)
+
+    monkeypatch.setattr(asyncio, "to_thread", recording_to_thread)
+
+    collect_events(
+        stream_learning_agent(
+            "根据我的笔记解释 LangGraph",
+            InMemoryVectorStore(),
+            FakeStreamingChatModel(),
+            model_name="deepseek-v4-flash",
+        )
+    )
+
+    assert len(calls) == 1
+    assert calls[0][0] is run_tools
+
+
+def test_stream_learning_agent_propagates_cancellation():
+    with pytest.raises(asyncio.CancelledError):
+        collect_events(
+            stream_learning_agent(
+                "你好",
+                InMemoryVectorStore(),
+                CancellingChatModel(),
+                model_name="deepseek-v4-flash",
+            )
+        )

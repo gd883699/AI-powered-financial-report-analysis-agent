@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any, TypedDict
@@ -15,6 +16,19 @@ class StreamEvent(TypedDict):
 
 def _event(name: str, data: dict[str, Any]) -> StreamEvent:
     return {"event": name, "data": data}
+
+
+def _chunk_text(chunk: Any) -> str:
+    content = chunk.content if hasattr(chunk, "content") else chunk
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(
+            str(block["text"])
+            for block in content
+            if isinstance(block, dict) and block.get("type") == "text" and "text" in block
+        )
+    return str(content)
 
 
 def _source_payload(state: AgentState) -> list[dict[str, str | None]]:
@@ -41,7 +55,7 @@ async def stream_learning_agent(
     selected = state.get("selected_tools", [])
     if any(tool != "search_learning_notes" for tool in selected):
         yield _event("status", {"stage": "running_tools", "message": "正在运行学习工具"})
-    state = run_tools(state, vector_store)
+    state = await asyncio.to_thread(run_tools, state, vector_store)
 
     context = "\n\n".join(
         f"来源：{chunk.source_path}\n{chunk.text}" for chunk in state.get("retrieved_chunks", [])
@@ -51,7 +65,7 @@ async def stream_learning_agent(
 
     yield _event("status", {"stage": "generating", "message": "正在生成回答"})
     async for chunk in chat_model.astream(prompt):
-        text = chunk.content if hasattr(chunk, "content") else str(chunk)
+        text = _chunk_text(chunk)
         if text:
             yield _event("delta", {"text": text})
 
