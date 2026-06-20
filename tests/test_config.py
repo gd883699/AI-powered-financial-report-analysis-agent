@@ -37,14 +37,20 @@ def test_settings_detect_api_key_readiness(tmp_path: Path):
 
 
 def test_settings_read_provider_values_from_environment(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "environment-llm-provider")
     monkeypatch.setenv("DEEPSEEK_API_KEY", "environment-key")
+    monkeypatch.setenv("DEEPSEEK_BASE_URL", "https://deepseek.example.com")
     monkeypatch.setenv("CHAT_MODEL", "environment-chat-model")
+    monkeypatch.setenv("EMBEDDING_PROVIDER", "environment-embedding-provider")
     monkeypatch.setenv("EMBEDDING_MODEL", "environment-embedding-model")
     monkeypatch.setenv("FRONTEND_ORIGIN", "https://frontend.example.com")
 
     settings = Settings(_env_file=None)
 
+    assert settings.llm_provider == "environment-llm-provider"
     assert settings.deepseek_api_key == "environment-key"
+    assert settings.deepseek_base_url == "https://deepseek.example.com"
     assert settings.chat_model == "environment-chat-model"
+    assert settings.embedding_provider == "environment-embedding-provider"
     assert settings.embedding_model == "environment-embedding-model"
     assert settings.frontend_origin == "https://frontend.example.com"

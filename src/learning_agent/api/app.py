@@ -10,7 +10,7 @@ from learning_agent.api.sse import format_sse
 from learning_agent.config import get_settings
 from learning_agent.knowledge.indexer import index_markdown_directory
 from learning_agent.knowledge.retriever import InMemoryVectorStore, VectorStore
-from learning_agent.llm.factory import build_chat_model, build_milvus_uri
+from learning_agent.llm.factory import build_chat_model
 
 
 def create_app(
