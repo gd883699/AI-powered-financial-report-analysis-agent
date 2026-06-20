@@ -20,9 +20,9 @@ def create_app(
 ) -> FastAPI:
     settings = get_settings()
     app = FastAPI(title=settings.app_name)
-    api_key_ready = settings.has_openai_api_key if has_api_key is None else has_api_key
+    chat_api_key_ready = settings.has_chat_api_key if has_api_key is None else has_api_key
 
-    if vector_store is None and settings.has_openai_api_key:
+    if vector_store is None and settings.has_chat_api_key:
         from langchain_community.vectorstores.milvus import Milvus
 
         raw_store = Milvus(
@@ -36,12 +36,12 @@ def create_app(
         store = vector_store or InMemoryVectorStore()
 
     model = chat_model
-    if model is None and settings.has_openai_api_key:
+    if model is None and settings.has_chat_api_key:
         model = build_chat_model(settings)
 
     @app.get("/health")
     def health() -> dict[str, object]:
-        return {"status": "ok", "has_openai_api_key": api_key_ready}
+        return {"status": "ok", "has_chat_api_key": chat_api_key_ready}
 
     @app.post("/documents/index")
     def index_documents():

@@ -20,7 +20,7 @@ def test_health_endpoint_reports_ready_state():
 
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
-    assert response.json()["has_openai_api_key"] is True
+    assert response.json()["has_chat_api_key"] is True
 
 
 def test_chat_stream_rejects_blank_message():
