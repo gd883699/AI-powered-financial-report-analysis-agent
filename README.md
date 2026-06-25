@@ -27,6 +27,24 @@ cp .env.example .env
 OPENAI_API_KEY=你的 API Key
 ```
 
+## Docker 开发环境
+
+如果希望隔离本机 Python 环境，可以使用开发版 Docker Compose：
+
+```bash
+cp .env.docker.example .env
+docker compose build api
+docker compose up api
+```
+
+然后访问：
+
+```text
+http://localhost:8000/health
+```
+
+完整说明见 [Docker 开发环境指南](docs/learning/docker-dev.zh.md)。
+
 ## 运行测试
 
 ```bash
