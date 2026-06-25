@@ -1,0 +1,38 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    image: learning-agent-api:dev
+    container_name: learning-agent-api-dev
+    env_file:
+      - .env
+    environment:
+      - DATA_DIR=/app/.data
+      - KNOWLEDGE_BASE_DIR=/app/knowledge_base
+      - HF_HOME=/cache/huggingface
+      - TRANSFORMERS_CACHE=/cache/huggingface/transformers
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./:/app
+      - ./.data:/app/.data
+      - ./knowledge_base:/app/knowledge_base
+      - learning_agent_hf_cache:/cache/huggingface
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    command:
+      - uvicorn
+      - learning_agent.api.app:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --reload
+
+volumes:
+  learning_agent_hf_cache:
