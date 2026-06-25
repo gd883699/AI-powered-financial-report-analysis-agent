@@ -9,7 +9,8 @@
 - LangChain：文档、Prompt、Retriever、工具封装
 - LangGraph：Agent 状态图编排
 - Milvus Lite：本地向量数据库
-- OpenAI：聊天模型和 Embedding
+- DeepSeek：聊天模型
+- BGE：本地中文 Embedding
 - pytest：确定性测试
 
 ## 安装
@@ -24,7 +25,7 @@ cp .env.example .env
 在 `.env` 中填写：
 
 ```text
-OPENAI_API_KEY=你的 API Key
+DEEPSEEK_API_KEY=你的新 Key
 ```
 
 ## Docker 开发环境
