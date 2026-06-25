@@ -60,8 +60,10 @@ def test_compose_api_service_persists_data_and_model_cache():
 
 def test_docker_env_example_keeps_key_empty():
     content = read(".env.docker.example")
+    lines = content.splitlines()
+    api_key_lines = [line for line in lines if line.startswith("DEEPSEEK_API_KEY=")]
 
-    assert "DEEPSEEK_API_KEY=" in content
+    assert api_key_lines == ["DEEPSEEK_API_KEY="]
     assert "DEEPSEEK_API_KEY=sk-" not in content
     assert "CHAT_MODEL=deepseek-v4-flash" in content
     assert "EMBEDDING_MODEL=BAAI/bge-small-zh-v1.5" in content
