@@ -43,6 +43,8 @@ def test_compose_api_service_persists_data_and_model_cache():
         "build:",
         "dockerfile: Dockerfile.dev",
         "env_file:",
+        "path: .env",
+        "required: false",
         ".env",
         "8000:8000",
         "./.data:/app/.data",

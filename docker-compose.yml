@@ -6,7 +6,8 @@ services:
     image: learning-agent-api:dev
     container_name: learning-agent-api-dev
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
       - DATA_DIR=/app/.data
       - KNOWLEDGE_BASE_DIR=/app/knowledge_base
