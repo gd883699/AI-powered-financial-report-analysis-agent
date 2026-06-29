@@ -3,7 +3,21 @@ from pathlib import Path
 from learning_agent.config import Settings
 
 
-def test_settings_have_learning_agent_defaults():
+def test_settings_have_learning_agent_defaults(monkeypatch):
+    for key in (
+        "LLM_PROVIDER",
+        "DEEPSEEK_API_KEY",
+        "DEEPSEEK_BASE_URL",
+        "CHAT_MODEL",
+        "EMBEDDING_PROVIDER",
+        "EMBEDDING_MODEL",
+        "FRONTEND_ORIGIN",
+        "KNOWLEDGE_BASE_DIR",
+        "DATA_DIR",
+        "MILVUS_COLLECTION",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
     settings = Settings(_env_file=None)
 
     assert settings.app_name == "Personal Learning Knowledge Agent"
