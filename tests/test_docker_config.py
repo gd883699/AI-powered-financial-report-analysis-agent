@@ -29,6 +29,10 @@ def test_dev_dockerfile_installs_project_and_uses_no_secret_env():
     content = read("Dockerfile.dev")
 
     assert "FROM python:3.11-slim" in content
+    assert "PIP_DEFAULT_TIMEOUT=120" in content
+    assert "https://download.pytorch.org/whl/cpu" in content
+    assert "pip install --no-cache-dir --index-url" in content
+    assert "torch" in content
     assert "pip install --no-cache-dir -e .[dev]" in content
     assert "uvicorn learning_agent.api.app:app" in content
     assert "DEEPSEEK_API_KEY=" not in content
