@@ -16,7 +16,7 @@ from learning_agent.api.sse import format_sse
 from learning_agent.config import Settings, get_settings
 from learning_agent.knowledge.embeddings import build_embeddings
 from learning_agent.knowledge.indexer import index_markdown_directory
-from learning_agent.knowledge.retriever import MilvusVectorStore, VectorStore
+from learning_agent.knowledge.retriever import MilvusClientVectorStore, VectorStore
 from learning_agent.llm.factory import build_chat_model, build_milvus_uri
 
 
@@ -76,16 +76,15 @@ class AppRuntime:
                 raise self._vector_failure
 
             try:
-                from langchain_community.vectorstores.milvus import Milvus
+                from pymilvus import MilvusClient
 
                 embeddings = build_embeddings(self.settings)
-                raw_store = Milvus(
-                    embedding_function=embeddings,
-                    collection_name=self.settings.milvus_collection,
-                    connection_args={"uri": build_milvus_uri(self.settings)},
-                    auto_id=True,
+                client = MilvusClient(uri=build_milvus_uri(self.settings))
+                self.vector_store = MilvusClientVectorStore(
+                    client,
+                    self.settings.milvus_collection,
+                    embeddings,
                 )
-                self.vector_store = MilvusVectorStore(raw_store)
                 self.embedding_model_ready = True
                 self.vector_store_ready = True
                 return self.vector_store

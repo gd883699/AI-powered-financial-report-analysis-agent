@@ -76,3 +76,63 @@ class MilvusVectorStore:
         disconnect = getattr(self._vector_store, "disconnect", None)
         if callable(disconnect):
             disconnect()
+
+
+class MilvusClientVectorStore:
+    def __init__(self, client, collection_name: str, embeddings) -> None:
+        self._client = client
+        self._collection_name = collection_name
+        self._embeddings = embeddings
+
+    def add_chunks(self, chunks: list[DocumentChunk]) -> None:
+        if not chunks:
+            return
+
+        vectors = self._embeddings.embed_documents([chunk.text for chunk in chunks])
+        self._ensure_collection(len(vectors[0]))
+        self._client.insert(
+            collection_name=self._collection_name,
+            data=[
+                {
+                    "vector": vector,
+                    "text": chunk.text,
+                    "source_path": chunk.source_path,
+                    "chunk_id": chunk.chunk_id,
+                }
+                for chunk, vector in zip(chunks, vectors, strict=True)
+            ],
+        )
+
+    def search(self, query: str, limit: int = 4) -> list[RetrievedChunk]:
+        vector = self._embeddings.embed_query(query)
+        self._ensure_collection(len(vector))
+        results = self._client.search(
+            collection_name=self._collection_name,
+            data=[vector],
+            limit=limit,
+            output_fields=["text", "source_path", "chunk_id"],
+        )
+        return [
+            RetrievedChunk(
+                text=str(item.get("entity", {}).get("text", "")),
+                source_path=str(item.get("entity", {}).get("source_path", "")),
+                chunk_id=str(item.get("entity", {}).get("chunk_id", "")),
+                score=float(item.get("distance", 0.0)),
+            )
+            for item in (results[0] if results else [])
+        ]
+
+    def close(self) -> None:
+        close = getattr(self._client, "close", None)
+        if callable(close):
+            close()
+
+    def _ensure_collection(self, dimension: int) -> None:
+        if self._client.has_collection(self._collection_name):
+            return
+        self._client.create_collection(
+            collection_name=self._collection_name,
+            dimension=dimension,
+            metric_type="COSINE",
+            auto_id=True,
+        )

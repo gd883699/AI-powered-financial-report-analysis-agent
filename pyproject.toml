@@ -13,7 +13,7 @@ dependencies = [
   "langchain-text-splitters>=0.2.2",
   "langchain-openai>=0.1.22",
   "langgraph>=0.2.14",
-  "pymilvus>=2.4.6",
+  "pymilvus>=2.6.0,<3.0",
   "milvus-lite>=2.4.10",
   "sentence-transformers>=3.0.0",
 ]

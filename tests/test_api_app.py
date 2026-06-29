@@ -220,7 +220,7 @@ def test_concurrent_vector_initialization_builds_once(monkeypatch):
     settings = Settings(_env_file=None, deepseek_api_key="")
     calls = []
 
-    class SlowMilvus:
+    class SlowMilvusClient:
         def __init__(self, **kwargs):
             calls.append(kwargs)
             time.sleep(0.05)
@@ -228,7 +228,7 @@ def test_concurrent_vector_initialization_builds_once(monkeypatch):
     monkeypatch.setattr("learning_agent.api.app.get_settings", lambda: settings)
     monkeypatch.setattr("learning_agent.api.app.build_embeddings", lambda actual: object())
     monkeypatch.setattr("learning_agent.api.app.build_milvus_uri", lambda actual: "test.db")
-    monkeypatch.setattr("langchain_community.vectorstores.milvus.Milvus", SlowMilvus)
+    monkeypatch.setattr("pymilvus.MilvusClient", SlowMilvusClient)
     runtime = create_app().state.runtime
 
     with ThreadPoolExecutor(max_workers=4) as executor:
@@ -268,28 +268,36 @@ def test_first_index_builds_vector_runtime_once_and_updates_health(monkeypatch, 
         deepseek_api_key="",
         knowledge_base_dir=knowledge_base,
     )
-    fake_embeddings = object()
-    milvus_calls = []
+    class FakeEmbeddings:
+        def embed_documents(self, texts):
+            return [[0.1, 0.2, 0.3] for _ in texts]
+
+    client_calls = []
     embedding_calls = []
 
-    class FakeMilvus:
+    class FakeMilvusClient:
         def __init__(self, **kwargs):
-            milvus_calls.append(kwargs)
-            self.chunks = []
+            client_calls.append(("init", kwargs))
+            self.collection_ready = False
 
-        def add_texts(self, texts, metadatas):
-            self.chunks.extend(texts)
+        def has_collection(self, collection_name):
+            client_calls.append(("has_collection", collection_name))
+            return self.collection_ready
 
-        def similarity_search_with_score(self, query, k):
-            return []
+        def create_collection(self, **kwargs):
+            client_calls.append(("create_collection", kwargs))
+            self.collection_ready = True
+
+        def insert(self, **kwargs):
+            client_calls.append(("insert", kwargs))
 
     monkeypatch.setattr("learning_agent.api.app.get_settings", lambda: settings)
     monkeypatch.setattr(
         "learning_agent.api.app.build_embeddings",
-        lambda actual: embedding_calls.append(actual) or fake_embeddings,
+        lambda actual: embedding_calls.append(actual) or FakeEmbeddings(),
     )
     monkeypatch.setattr("learning_agent.api.app.build_milvus_uri", lambda actual: "test.db")
-    monkeypatch.setattr("langchain_community.vectorstores.milvus.Milvus", FakeMilvus)
+    monkeypatch.setattr("pymilvus.MilvusClient", FakeMilvusClient)
 
     client = TestClient(create_app())
 
@@ -301,13 +309,32 @@ def test_first_index_builds_vector_runtime_once_and_updates_health(monkeypatch, 
     assert health["embedding_model_ready"] is True
     assert health["vector_store_ready"] is True
     assert embedding_calls == [settings]
-    assert milvus_calls == [
-        {
-            "embedding_function": fake_embeddings,
-            "collection_name": "learning_notes_bge_v1",
-            "connection_args": {"uri": "test.db"},
-            "auto_id": True,
-        }
+    assert client_calls[:4] == [
+        ("init", {"uri": "test.db"}),
+        ("has_collection", "learning_notes_bge_v1"),
+        (
+            "create_collection",
+            {
+                "collection_name": "learning_notes_bge_v1",
+                "dimension": 3,
+                "metric_type": "COSINE",
+                "auto_id": True,
+            },
+        ),
+        (
+            "insert",
+            {
+                "collection_name": "learning_notes_bge_v1",
+                "data": [
+                    {
+                        "vector": [0.1, 0.2, 0.3],
+                        "text": "# Agent\n\nAgent notes.",
+                        "source_path": "agent.md",
+                        "chunk_id": "agent.md:0",
+                    }
+                ],
+            },
+        ),
     ]
 
 
@@ -473,21 +500,31 @@ def test_lifespan_closes_production_milvus_store(monkeypatch, tmp_path):
     )
     milvus_instances = []
 
-    class FakeMilvus:
+    class FakeMilvusClient:
         def __init__(self, **kwargs):
             self.close_calls = 0
             milvus_instances.append(self)
 
-        def add_texts(self, texts, metadatas):
+        def has_collection(self, collection_name):
+            return True
+
+        def insert(self, **kwargs):
             pass
 
         def close(self):
             self.close_calls += 1
 
     monkeypatch.setattr("learning_agent.api.app.get_settings", lambda: settings)
-    monkeypatch.setattr("learning_agent.api.app.build_embeddings", lambda actual: object())
+    monkeypatch.setattr(
+        "learning_agent.api.app.build_embeddings",
+        lambda actual: type(
+            "FakeEmbeddings",
+            (),
+            {"embed_documents": lambda self, texts: [[0.1, 0.2, 0.3] for _ in texts]},
+        )(),
+    )
     monkeypatch.setattr("learning_agent.api.app.build_milvus_uri", lambda actual: "test.db")
-    monkeypatch.setattr("langchain_community.vectorstores.milvus.Milvus", FakeMilvus)
+    monkeypatch.setattr("pymilvus.MilvusClient", FakeMilvusClient)
     app = create_app()
 
     with TestClient(app) as client:
