@@ -29,6 +29,7 @@ def test_dev_dockerfile_installs_project_and_uses_no_secret_env():
     content = read("Dockerfile.dev")
 
     assert "FROM python:3.11-slim" in content
+    assert "Acquire::Retries=5" in content
     assert "PIP_DEFAULT_TIMEOUT=120" in content
     assert "https://download.pytorch.org/whl/cpu" in content
     assert "pip install --no-cache-dir --index-url" in content
