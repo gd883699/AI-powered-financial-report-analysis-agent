@@ -4,6 +4,8 @@
 
 这套 Docker Compose 配置用于开发阶段。源码仍保存在本机，Python 运行环境、项目依赖和后端服务运行在容器中。
 
+当前 Compose 只管理后端 `api` 服务。前端使用本机 Node.js 启动，但依赖只安装在项目内的 `frontend/node_modules`，不会安装到全局环境。
+
 ## 首次准备
 
 复制环境变量示例：
@@ -58,6 +60,46 @@ curl -X POST http://localhost:8000/documents/index
 curl -N -X POST http://localhost:8000/chat/stream \
   -H "Content-Type: application/json" \
   -d '{"message":"根据我的笔记解释 LangGraph"}'
+```
+
+## 启动 Web 前端
+
+前端依赖安装在项目目录里：
+
+```bash
+cd frontend
+npm install
+npm run dev -- --host 127.0.0.1
+```
+
+访问：
+
+```text
+http://127.0.0.1:5173/
+```
+
+前端默认连接：
+
+```text
+http://localhost:8000
+```
+
+如果后端地址不同，可以在启动前端时设置：
+
+```bash
+VITE_API_BASE_URL=http://localhost:8000 npm run dev -- --host 127.0.0.1
+```
+
+如果页面显示“后端未连接”，先确认后端健康状态：
+
+```bash
+curl http://localhost:8000/health
+```
+
+如果刚修改过 `.env`，不要只用 `docker compose restart api`，应重建容器：
+
+```bash
+docker compose up -d --force-recreate api
 ```
 
 ## 常用清理
