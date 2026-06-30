@@ -56,6 +56,7 @@ export function SourcePanel({
                   <ChevronDown aria-hidden="true" />
                 </button>
                 <p className="source-path">{source.path}</p>
+                <p className="source-chunk">{source.chunk_id}</p>
                 {expanded ? <p className="source-excerpt">{source.excerpt}</p> : null}
               </section>
             )

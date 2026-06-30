@@ -4,6 +4,7 @@ import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
+from urllib.parse import urlparse, urlunparse
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,6 +22,25 @@ from learning_agent.llm.factory import build_chat_model, build_milvus_uri
 
 
 logger = logging.getLogger(__name__)
+
+
+def _frontend_origins(origin: str) -> list[str]:
+    origins = [origin]
+    parsed = urlparse(origin)
+    host = parsed.hostname
+
+    if parsed.scheme not in {"http", "https"} or host not in {"localhost", "127.0.0.1"}:
+        return origins
+
+    alias_host = "127.0.0.1" if host == "localhost" else "localhost"
+    alias_netloc = alias_host
+    if parsed.port is not None:
+        alias_netloc = f"{alias_host}:{parsed.port}"
+    alias = urlunparse((parsed.scheme, alias_netloc, "", "", "", ""))
+
+    if alias not in origins:
+        origins.append(alias)
+    return origins
 
 
 class RuntimeInitializationError(RuntimeError):
@@ -62,6 +82,12 @@ class AppRuntime:
         self._close_lock = threading.Lock()
         self._sync_closed = False
         self._async_closed = False
+
+    @property
+    def chat_model_available(self) -> bool:
+        if self.chat_model is not None:
+            return self.chat_model_ready
+        return self.settings.has_chat_api_key and self._chat_failure is None
 
     def ensure_vector_store(self) -> VectorStore:
         if self.vector_store is not None:
@@ -210,7 +236,7 @@ def create_app(
     origin = frontend_origin or settings.frontend_origin
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[origin],
+        allow_origins=_frontend_origins(origin),
         allow_credentials=False,
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["Content-Type"],
@@ -222,7 +248,7 @@ def create_app(
     def health() -> HealthResponse:
         return HealthResponse(
             status="ok",
-            chat_model_ready=runtime.chat_model_ready,
+            chat_model_ready=runtime.chat_model_available,
             embedding_model_ready=runtime.embedding_model_ready,
             vector_store_ready=runtime.vector_store_ready,
             chat_model=resolved_model_name,

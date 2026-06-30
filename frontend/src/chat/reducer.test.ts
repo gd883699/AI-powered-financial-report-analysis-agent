@@ -36,4 +36,28 @@ describe('chatReducer', () => {
     expect(state.lastQuestion).toBe('解释 RAG')
     expect(state.messages.at(-1)?.status).toBe('error')
   })
+
+  it('deduplicates repeated source references from the stream metadata', () => {
+    const source = {
+      path: 'README.md',
+      title: 'README',
+      chunk_id: 'README.md:0',
+      excerpt: 'LangGraph 使用状态图。',
+    }
+    let state = chatReducer(initialChatState, {
+      type: 'requestStarted',
+      message: '解释 LangGraph',
+    })
+    state = chatReducer(state, {
+      type: 'metadataReceived',
+      metadata: {
+        sources: [source, source],
+        tools_used: ['search_learning_notes'],
+        model: 'deepseek-v4-flash',
+      },
+    })
+
+    expect(state.sources).toEqual([source])
+    expect(state.messages.at(-1)?.metadata?.sources).toEqual([source])
+  })
 })

@@ -60,6 +60,20 @@ function updateAssistant(
   )
 }
 
+function deduplicateSources(metadata: MetadataData): MetadataData {
+  const seen = new Set<string>()
+  const sources = metadata.sources.filter((source) => {
+    const key = `${source.path}\n${source.chunk_id}\n${source.excerpt}`
+    if (seen.has(key)) {
+      return false
+    }
+    seen.add(key)
+    return true
+  })
+
+  return { ...metadata, sources }
+}
+
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   if (action.type === 'requestStarted') {
     return {
@@ -102,12 +116,14 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   }
 
   if (action.type === 'metadataReceived') {
+    const metadata = deduplicateSources(action.metadata)
+
     return {
       ...state,
-      sources: action.metadata.sources,
+      sources: metadata.sources,
       messages: updateAssistant(state.messages, (message) => ({
         ...message,
-        metadata: action.metadata,
+        metadata,
       })),
     }
   }

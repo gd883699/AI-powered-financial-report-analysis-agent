@@ -220,6 +220,24 @@ def test_cors_allows_only_configured_frontend_contract():
     assert "access-control-allow-credentials" not in response.headers
 
 
+def test_cors_allows_localhost_loopback_alias_for_dev_frontend():
+    app = create_app(
+        vector_store=InMemoryVectorStore(),
+        chat_model=FakeChatModel(),
+        frontend_origin="http://localhost:5173",
+    )
+    response = TestClient(app).options(
+        "/health",
+        headers={
+            "Origin": "http://127.0.0.1:5173",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://127.0.0.1:5173"
+
+
 def test_create_app_does_not_build_runtime(monkeypatch):
     settings = Settings(_env_file=None, deepseek_api_key="test-key")
     calls = []
@@ -236,7 +254,7 @@ def test_create_app_does_not_build_runtime(monkeypatch):
     response = TestClient(app).get("/health")
 
     assert response.status_code == 200
-    assert response.json()["chat_model_ready"] is False
+    assert response.json()["chat_model_ready"] is True
     assert response.json()["embedding_model_ready"] is False
     assert response.json()["vector_store_ready"] is False
     assert calls == []
@@ -453,7 +471,7 @@ def test_chat_model_is_built_once_on_first_chat_and_health_is_dynamic(monkeypatc
     )
     client = TestClient(create_app(vector_store=InMemoryVectorStore()))
 
-    assert client.get("/health").json()["chat_model_ready"] is False
+    assert client.get("/health").json()["chat_model_ready"] is True
     assert client.post("/chat/stream", json={"message": "你好"}).status_code == 200
     assert client.post("/chat/stream", json={"message": "再问一次"}).status_code == 200
 

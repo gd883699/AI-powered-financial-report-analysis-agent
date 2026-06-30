@@ -27,6 +27,7 @@ describe('SourcePanel', () => {
     await userEvent.click(screen.getByRole('button', { name: /agent/ }))
 
     expect(onSelect).toHaveBeenCalledWith(0)
+    expect(screen.getByText(source.chunk_id)).toBeVisible()
     expect(screen.getByText(source.excerpt)).toBeVisible()
   })
 })
