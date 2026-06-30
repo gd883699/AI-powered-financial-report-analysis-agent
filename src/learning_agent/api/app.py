@@ -289,7 +289,7 @@ def create_app(
                 runtime.mark_chat_model_ready()
             except ChatModelStreamError as exc:
                 runtime.mark_chat_model_failed()
-                error = map_exception(exc)
+                error = map_exception(exc.__cause__ or exc)
                 yield format_sse("error", error.__dict__)
             except Exception as exc:
                 error = map_exception(exc)

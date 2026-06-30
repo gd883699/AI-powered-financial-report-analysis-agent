@@ -72,16 +72,16 @@ async def stream_learning_agent(
     yield _event("status", {"stage": "generating", "message": "正在生成回答"})
     try:
         chunks = chat_model.astream(prompt).__aiter__()
-    except Exception:
-        raise ChatModelStreamError("chat model stream failed") from None
+    except Exception as exc:
+        raise ChatModelStreamError("chat model stream failed") from exc
 
     while True:
         try:
             chunk = await anext(chunks)
         except StopAsyncIteration:
             break
-        except Exception:
-            raise ChatModelStreamError("chat model stream failed") from None
+        except Exception as exc:
+            raise ChatModelStreamError("chat model stream failed") from exc
 
         text = _chunk_text(chunk)
         if text:

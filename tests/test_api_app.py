@@ -28,6 +28,19 @@ class FailingChatModel:
         raise RuntimeError("secret authorization header")
 
 
+class FakeHttpError(Exception):
+    def __init__(self, status_code: int, message: str):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+class AuthFailingChatModel:
+    async def astream(self, prompt: str):
+        if False:
+            yield Chunk("")
+        raise FakeHttpError(401, "provider rejected the request")
+
+
 class FailingVectorStore:
     def add_chunks(self, chunks):
         pass
@@ -168,6 +181,19 @@ def test_chat_stream_hides_model_failure_details():
     assert "event: error" in response.text
     assert '"code":"INTERNAL_ERROR"' in response.text
     assert "secret authorization header" not in response.text
+
+
+def test_chat_stream_maps_model_authentication_failure():
+    app = create_app(
+        vector_store=InMemoryVectorStore(),
+        chat_model=AuthFailingChatModel(),
+    )
+
+    response = TestClient(app).post("/chat/stream", json={"message": "你好"})
+
+    assert "event: error" in response.text
+    assert '"code":"MODEL_AUTH_FAILED"' in response.text
+    assert "provider rejected" not in response.text
 
 
 def test_cors_allows_only_configured_frontend_contract():
