@@ -1,4 +1,4 @@
-from learning_agent.agent.graph import run_learning_agent
+from learning_agent.agent.graph import run_learning_agent, run_tools
 from learning_agent.knowledge.documents import DocumentChunk
 from learning_agent.knowledge.retriever import InMemoryVectorStore
 
@@ -44,3 +44,13 @@ def test_run_learning_agent_includes_tool_outputs_in_prompt():
     assert result["tools_used"] == ["search_learning_notes", "create_study_plan"]
     assert "工具执行结果" in model.prompt
     assert "第 1 天" in model.prompt
+
+
+def test_run_tools_calculates_expression_embedded_in_question():
+    result = run_tools(
+        {"message": "1+1 等于多少", "selected_tools": ["calculate"]},
+        InMemoryVectorStore(),
+    )
+
+    assert result["tools_used"] == ["calculate"]
+    assert result["tool_answer_parts"] == ["2"]

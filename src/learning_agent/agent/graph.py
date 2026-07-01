@@ -1,3 +1,4 @@
+import re
 from typing import Any
 
 from langgraph.graph import END, StateGraph
@@ -10,6 +11,30 @@ from learning_agent.tools.learning_notes import search_learning_notes
 from learning_agent.tools.study_plan import create_study_plan
 
 
+_CALCULATION_TEXT_REPLACEMENTS = {
+    "乘以": "*",
+    "除以": "/",
+}
+_CALCULATION_CANDIDATE_RE = re.compile(r"\d[\d\s+\-*/%.()]*")
+_BINARY_OPERATION_RE = re.compile(r"\d\s*(?:\*\*|//|[+\-*/%])\s*\d")
+
+
+def _normalized_calculation_text(message: str) -> str:
+    normalized = message
+    for source, replacement in _CALCULATION_TEXT_REPLACEMENTS.items():
+        normalized = normalized.replace(source, replacement)
+    return normalized
+
+
+def _extract_calculation_expression(message: str) -> str | None:
+    normalized = _normalized_calculation_text(message)
+    for candidate in _CALCULATION_CANDIDATE_RE.findall(normalized):
+        expression = candidate.strip()
+        if _BINARY_OPERATION_RE.search(expression):
+            return expression
+    return None
+
+
 def choose_tools(message: str) -> list[str]:
     normalized = message.lower()
     tools: list[str] = []
@@ -20,7 +45,7 @@ def choose_tools(message: str) -> list[str]:
         if "search_learning_notes" not in tools:
             tools.append("search_learning_notes")
         tools.append("create_study_plan")
-    if any(keyword in normalized for keyword in ["计算", "+", "-", "*", "/", "乘以", "除以"]):
+    if _extract_calculation_expression(normalized):
         tools = ["calculate"]
 
     return tools
@@ -44,7 +69,10 @@ def run_tools(state: AgentState, vector_store: VectorStore) -> AgentState:
         answer_parts.append(plan.model_dump_json())
         tools_used.append("create_study_plan")
     if "calculate" in selected:
-        answer_parts.append(calculate(state["message"].replace("计算", "").strip()))
+        expression = _extract_calculation_expression(state["message"])
+        if expression is None:
+            raise ValueError("No calculation expression found")
+        answer_parts.append(calculate(expression))
         tools_used.append("calculate")
 
     return {

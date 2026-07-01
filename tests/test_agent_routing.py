@@ -11,3 +11,11 @@ def test_choose_tools_for_study_plan():
 
 def test_choose_tools_for_calculation():
     assert choose_tools("计算 12 * 8") == ["calculate"]
+
+
+def test_choose_tools_does_not_treat_slash_in_technical_text_as_calculation():
+    assert choose_tools("Python/FastAPI 项目怎么学习") == ["search_learning_notes"]
+
+
+def test_choose_tools_does_not_treat_hyphenated_text_as_calculation():
+    assert choose_tools("请解释 AI-agent 是什么") == []
