@@ -212,6 +212,7 @@ rm -rf .data
 更详细的中文学习材料：
 
 - [中文实施计划](docs/superpowers/plans/2026-06-12-personal-learning-knowledge-agent.zh.md)
+- [最新开发交接记录](docs/learning/latest-handoff.zh.md)
 - [代码流程学习指南](docs/learning/code-flow.zh.md)
 - [Docker 开发环境指南](docs/learning/docker-dev.zh.md)
 - [Web 聊天展示版代码流程](docs/learning/web-chat-flow.zh.md)
