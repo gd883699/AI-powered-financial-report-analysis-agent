@@ -1,12 +1,15 @@
 import asyncio
 import logging
+import shutil
+import tempfile
 import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse, urlunparse
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
@@ -17,6 +20,7 @@ from learning_agent.api.sse import format_sse
 from learning_agent.config import Settings, get_settings
 from learning_agent.knowledge.embeddings import build_embeddings
 from learning_agent.knowledge.indexer import index_markdown_directory
+from learning_agent.knowledge.pdf_loader import PdfParseError, load_and_chunk_pdf
 from learning_agent.knowledge.retriever import MilvusClientVectorStore, VectorStore
 from learning_agent.llm.factory import build_chat_model, build_milvus_uri
 
@@ -268,6 +272,44 @@ def create_app(
             store,
             settings.embedding_model,
         )
+
+    @app.post("/reports/pdf/parse")
+    def parse_report_pdf(file: UploadFile = File(...)) -> dict[str, Any]:
+        filename = Path(file.filename or "uploaded-report.pdf").name
+        if not filename.lower().endswith(".pdf"):
+            raise HTTPException(status_code=400, detail="Only PDF files are supported.")
+
+        try:
+            with tempfile.TemporaryDirectory() as temp_dir:
+                temp_path = Path(temp_dir) / filename
+                with temp_path.open("wb") as output:
+                    shutil.copyfileobj(file.file, output)
+                chunks = load_and_chunk_pdf(temp_path, source_name=filename)
+        except PdfParseError as exc:
+            status_code = 422 if "does not contain extractable text" in str(exc) else 400
+            raise HTTPException(status_code=status_code, detail=str(exc)) from None
+        finally:
+            file.file.close()
+
+        metadata = chunks[0].metadata
+        return {
+            "metadata": {
+                "title": metadata.title,
+                "company_name": metadata.company_name,
+                "year": metadata.year,
+                "source_path": metadata.source_path,
+                "page_count": metadata.page_count,
+            },
+            "chunks": [
+                {
+                    "text": chunk.text,
+                    "source_path": chunk.source_path,
+                    "chunk_id": chunk.chunk_id,
+                    "page_number": chunk.page_number,
+                }
+                for chunk in chunks
+            ],
+        }
 
     @app.post("/chat/stream")
     def chat_stream(request: ChatRequest) -> StreamingResponse:

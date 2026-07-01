@@ -2,12 +2,15 @@ import asyncio
 import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 from learning_agent.api.app import create_app
 from learning_agent.config import Settings
 from learning_agent.knowledge.retriever import InMemoryVectorStore
+
+FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
 
 class Chunk:
@@ -109,6 +112,45 @@ def test_chat_stream_rejects_blank_message():
     response = client.post("/chat/stream", json={"message": "   "})
 
     assert response.status_code == 422
+
+
+def test_parse_report_pdf_returns_chunks_with_page_numbers_and_metadata():
+    app = create_app(vector_store=InMemoryVectorStore(), chat_model=FakeChatModel())
+    pdf_path = FIXTURES_DIR / "sample-annual-report.pdf"
+
+    with pdf_path.open("rb") as file:
+        response = TestClient(app).post(
+            "/reports/pdf/parse",
+            files={"file": ("sample-annual-report.pdf", file, "application/pdf")},
+        )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["metadata"] == {
+        "title": "Example Technology Co Ltd 2025 Annual Report",
+        "company_name": "Example Technology Co Ltd",
+        "year": 2025,
+        "source_path": "sample-annual-report.pdf",
+        "page_count": 2,
+    }
+    assert payload["chunks"]
+    assert {chunk["page_number"] for chunk in payload["chunks"]} == {1, 2}
+    assert payload["chunks"][0]["chunk_id"] == "sample-annual-report.pdf:page-1:chunk-0"
+    assert any("Operating revenue" in chunk["text"] for chunk in payload["chunks"])
+
+
+def test_parse_report_pdf_returns_clear_error_for_broken_pdf():
+    app = create_app(vector_store=InMemoryVectorStore(), chat_model=FakeChatModel())
+    pdf_path = FIXTURES_DIR / "broken-report.pdf"
+
+    with pdf_path.open("rb") as file:
+        response = TestClient(app).post(
+            "/reports/pdf/parse",
+            files={"file": ("broken-report.pdf", file, "application/pdf")},
+        )
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Unable to read PDF: broken-report.pdf"}
 
 
 def test_chat_stream_emits_ordered_sse_events_and_response_headers():
