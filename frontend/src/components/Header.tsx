@@ -9,7 +9,7 @@ export function Header({ model, connected }: HeaderProps) {
   return (
     <header className="app-header">
       <div>
-        <h1>Learning Agent</h1>
+        <h1>Financial Report Analysis</h1>
       </div>
       <div className="header-status" aria-label={connected ? '后端已连接' : '后端未连接'}>
         <Circle aria-hidden="true" className={connected ? 'online' : 'offline'} />

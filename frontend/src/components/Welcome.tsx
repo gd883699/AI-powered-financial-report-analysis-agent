@@ -1,9 +1,9 @@
 import { BookOpen } from 'lucide-react'
 
 const examples = [
-  '解释 LangGraph，并给我一个 7 天学习计划',
-  '根据我的笔记总结 RAG 的核心流程',
-  '帮我把今天的学习重点整理成清单',
+  '总结这份年报的核心经营表现',
+  '提取营业收入、净利润和现金流变化',
+  '识别财报中的主要风险和不确定性',
 ]
 
 type WelcomeProps = {
@@ -16,7 +16,7 @@ export function Welcome({ onExample }: WelcomeProps) {
       <div className="welcome-mark">
         <BookOpen aria-hidden="true" />
       </div>
-      <h2>个人学习知识库</h2>
+      <h2>智能财报分析</h2>
       <div className="example-grid">
         {examples.map((example) => (
           <button key={example} type="button" onClick={() => onExample(example)}>

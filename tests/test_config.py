@@ -3,7 +3,7 @@ from pathlib import Path
 from learning_agent.config import Settings
 
 
-def test_settings_have_learning_agent_defaults(monkeypatch):
+def test_settings_have_financial_report_defaults(monkeypatch):
     for key in (
         "LLM_PROVIDER",
         "DEEPSEEK_API_KEY",
@@ -20,7 +20,7 @@ def test_settings_have_learning_agent_defaults(monkeypatch):
 
     settings = Settings(_env_file=None)
 
-    assert settings.app_name == "Personal Learning Knowledge Agent"
+    assert settings.app_name == "Financial Report Analysis Agent"
     assert settings.llm_provider == "deepseek"
     assert settings.deepseek_api_key == ""
     assert settings.deepseek_base_url == "https://api.deepseek.com"

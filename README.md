@@ -1,6 +1,6 @@
-# Personal Learning Knowledge Agent
+# Financial Report Analysis Agent
 
-这是一个用于学习 Agent 开发的 Python + React 项目，主题是个人学习知识库 Agent。
+这是一个用于财报分析的 Python + React Agent 项目，面向上市公司年报内容总结、关键财务信息提取、风险识别和智能问答场景。
 
 它目前包含：
 
@@ -52,13 +52,13 @@ docker compose up -d api
 curl http://localhost:8000/health
 ```
 
-### 3. 索引知识库
+### 3. 索引财报资料
 
 ```bash
 curl -X POST http://localhost:8000/documents/index
 ```
 
-首次索引会下载本地 BGE 模型，耗时取决于网络。以后修改 `knowledge_base/` 下的 Markdown 笔记后，也需要重新调用这个接口。
+首次索引会下载本地 BGE 模型，耗时取决于网络。以后修改 `knowledge_base/` 下的财报资料后，也需要重新调用这个接口。
 
 ### 4. 启动前端
 
@@ -125,7 +125,7 @@ npm run build
 
 ## API 调试
 
-索引知识库：
+索引财报资料：
 
 ```bash
 curl -X POST http://localhost:8000/documents/index
@@ -136,7 +136,7 @@ curl -X POST http://localhost:8000/documents/index
 ```bash
 curl -N -X POST http://localhost:8000/chat/stream \
   -H "Content-Type: application/json" \
-  -d '{"message":"根据我的笔记解释 LangGraph，并给我 7 天学习计划"}'
+  -d '{"message":"总结这份年报的核心经营表现，并列出主要风险"}'
 ```
 
 `curl -N` 看到的 `event: delta` / `data: {"text":"..."}` 是 SSE 协议原始帧。浏览器前端会解析这些帧，并把 `text` 增量拼接成正常聊天回答。
@@ -194,22 +194,22 @@ docker volume rm web-chat_learning_agent_hf_cache
 rm -rf .data
 ```
 
-## 学习路线
+## 代码阅读路线
 
 建议按这个顺序读代码：
 
 1. `src/learning_agent/config.py`：配置如何进入应用。
-2. `src/learning_agent/knowledge/documents.py`：Markdown 如何变成文本块。
+2. `src/learning_agent/knowledge/documents.py`：财报资料如何变成文本块。
 3. `src/learning_agent/knowledge/retriever.py`：向量库接口和 Milvus Lite 适配。
 4. `src/learning_agent/tools/`：Agent 可以调用哪些确定性工具。
-5. `src/learning_agent/agent/graph.py`：LangGraph 如何组织流程。
+5. `src/learning_agent/agent/graph.py`：LangGraph 如何组织 Agent 流程。
 6. `src/learning_agent/agent/streaming.py`：模型 token 如何变成 SSE 事件。
 7. `src/learning_agent/api/app.py`：FastAPI 如何暴露索引和聊天接口。
 8. `frontend/src/api/`：前端如何解析 POST SSE。
 9. `frontend/src/chat/`：React reducer 如何合并流式状态。
-10. `frontend/src/components/`：聊天界面如何展示消息和来源。
+10. `frontend/src/components/`：财报分析界面如何展示消息和来源。
 
-更详细的中文学习材料：
+更详细的中文项目材料：
 
 - [中文实施计划](docs/superpowers/plans/2026-06-12-personal-learning-knowledge-agent.zh.md)
 - [最新开发交接记录](docs/learning/latest-handoff.zh.md)

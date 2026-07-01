@@ -18,7 +18,7 @@ describe('App', () => {
   it('shows the welcome state and example questions', async () => {
     render(<App />)
 
-    expect(await screen.findByText('Learning Agent')).toBeVisible()
-    expect(screen.getByRole('button', { name: /解释 LangGraph/ })).toBeVisible()
+    expect(await screen.findByText('Financial Report Analysis')).toBeVisible()
+    expect(screen.getByRole('button', { name: /总结这份年报/ })).toBeVisible()
   })
 })

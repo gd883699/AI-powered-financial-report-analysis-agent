@@ -6,7 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    app_name: str = "Personal Learning Knowledge Agent"
+    app_name: str = "Financial Report Analysis Agent"
     llm_provider: str = Field(default="deepseek", validation_alias="LLM_PROVIDER")
     deepseek_api_key: str = Field(default="", validation_alias="DEEPSEEK_API_KEY")
     deepseek_base_url: str = Field(default="https://api.deepseek.com", validation_alias="DEEPSEEK_BASE_URL")
