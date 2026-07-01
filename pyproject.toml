@@ -7,6 +7,7 @@ dependencies = [
   "fastapi>=0.115.0",
   "uvicorn[standard]>=0.30.0",
   "pydantic-settings>=2.4.0",
+  "python-multipart>=0.0.20",
   "python-dotenv>=1.0.1",
   "langchain>=0.2.14",
   "langchain-community>=0.2.12",
@@ -16,6 +17,7 @@ dependencies = [
   "pymilvus>=2.6.0,<3.0",
   "milvus-lite>=2.4.10",
   "sentence-transformers>=3.0.0",
+  "pypdf>=5.0.0",
 ]
 
 [project.optional-dependencies]
