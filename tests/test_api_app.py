@@ -335,6 +335,9 @@ def test_first_index_builds_vector_runtime_once_and_updates_health(monkeypatch, 
         def insert(self, **kwargs):
             client_calls.append(("insert", kwargs))
 
+        def delete(self, **kwargs):
+            client_calls.append(("delete", kwargs))
+
     monkeypatch.setattr("learning_agent.api.app.get_settings", lambda: settings)
     monkeypatch.setattr(
         "learning_agent.api.app.build_embeddings",
@@ -353,7 +356,7 @@ def test_first_index_builds_vector_runtime_once_and_updates_health(monkeypatch, 
     assert health["embedding_model_ready"] is True
     assert health["vector_store_ready"] is True
     assert embedding_calls == [settings]
-    assert client_calls[:4] == [
+    assert client_calls[:5] == [
         ("init", {"uri": "test.db"}),
         ("has_collection", "learning_notes_bge_v1"),
         (
@@ -366,15 +369,26 @@ def test_first_index_builds_vector_runtime_once_and_updates_health(monkeypatch, 
             },
         ),
         (
+            "delete",
+            {
+                "collection_name": "learning_notes_bge_v1",
+                "filter": 'report_id == ""',
+            },
+        ),
+        (
             "insert",
             {
                 "collection_name": "learning_notes_bge_v1",
                 "data": [
                     {
+                        "chunk_key": client_calls[4][1]["data"][0]["chunk_key"],
                         "vector": [0.1, 0.2, 0.3],
                         "text": "# Agent\n\nAgent notes.",
                         "source_path": "agent.md",
                         "chunk_id": "agent.md:0",
+                        "report_id": "",
+                        "company": "",
+                        "year": 0,
                     }
                 ],
             },
@@ -553,6 +567,9 @@ def test_lifespan_closes_production_milvus_store(monkeypatch, tmp_path):
             return True
 
         def insert(self, **kwargs):
+            pass
+
+        def delete(self, **kwargs):
             pass
 
         def close(self):

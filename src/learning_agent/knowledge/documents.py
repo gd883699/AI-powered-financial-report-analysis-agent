@@ -9,6 +9,9 @@ class DocumentChunk:
     text: str
     source_path: str
     chunk_id: str
+    report_id: str | None = None
+    company: str | None = None
+    year: int | None = None
 
 
 def discover_markdown_files(root: Path) -> list[Path]:

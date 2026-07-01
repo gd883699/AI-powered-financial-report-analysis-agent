@@ -9,10 +9,13 @@ def index_markdown_directory(
     root: Path,
     vector_store: VectorStore,
     embedding_model: str,
+    report_id: str | None = None,
+    company: str | None = None,
+    year: int | None = None,
 ) -> IndexResult:
     files = discover_markdown_files(root)
     chunks = load_and_chunk_markdown(root)
-    vector_store.add_chunks(chunks)
+    vector_store.add_chunks(chunks, report_id=report_id, company=company, year=year)
     return IndexResult(
         files_indexed=len(files),
         chunks_indexed=len(chunks),
