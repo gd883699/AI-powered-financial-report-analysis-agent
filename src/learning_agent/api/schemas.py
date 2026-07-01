@@ -1,5 +1,7 @@
 from pydantic import BaseModel, Field, field_validator
 
+from learning_agent.reports.finance import Metric, Risk
+
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1)
@@ -39,3 +41,9 @@ class AgentResponseMetadata(BaseModel):
     sources: list[SourceReference] = Field(default_factory=list)
     tools_used: list[str] = Field(default_factory=list)
     model: str
+
+
+class ReportAnalysisResult(BaseModel):
+    report_id: str
+    metrics: list[Metric] = Field(default_factory=list)
+    risks: list[Risk] = Field(default_factory=list)
