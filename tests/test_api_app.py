@@ -173,11 +173,19 @@ def test_chat_stream_emits_ordered_sse_events_and_response_headers():
     assert event_names == [
         "status",
         "status",
+        "status",
         "delta",
         "delta",
+        "status",
         "metadata",
         "status",
     ]
+    status_stages = [
+        line.split('"stage":"', 1)[1].split('"', 1)[0]
+        for line in response.text.splitlines()
+        if line.startswith('data: {"stage":"')
+    ]
+    assert status_stages == ["reading", "research", "generating", "verification", "completed"]
     assert '"stage":"completed"' in response.text
     assert '"model":"deepseek-v4-flash"' in response.text
     assert response.headers["cache-control"] == "no-cache"

@@ -3,7 +3,7 @@ import asyncio
 import pytest
 from langchain_core.messages import AIMessageChunk
 
-from learning_agent.agent.graph import run_tools
+from learning_agent.agent.graph import research_tools_stage
 from learning_agent.agent.streaming import ChatModelStreamError, stream_learning_agent
 from learning_agent.knowledge.documents import DocumentChunk
 from learning_agent.knowledge.retriever import InMemoryVectorStore
@@ -81,15 +81,22 @@ def test_stream_learning_agent_emits_status_deltas_and_metadata():
     assert [event["event"] for event in events] == [
         "status",
         "status",
+        "status",
         "delta",
         "delta",
         "delta",
+        "status",
         "metadata",
         "status",
     ]
-    assert events[0]["data"] == {"stage": "retrieving", "message": "正在检索知识库"}
-    assert events[1]["data"] == {"stage": "generating", "message": "正在生成回答"}
-    assert [event["data"] for event in events[2:5]] == [
+    assert [event["data"]["stage"] for event in events if event["event"] == "status"] == [
+        "reading",
+        "research",
+        "generating",
+        "verification",
+        "completed",
+    ]
+    assert [event["data"] for event in events[3:6]] == [
         {"text": "这是"},
         {"text": "流式"},
         {"text": "回答"},
@@ -104,6 +111,9 @@ def test_stream_learning_agent_emits_status_deltas_and_metadata():
             }
         ],
         "tools_used": ["search_learning_notes"],
+        "stage_trace": ["reading", "research", "verification"],
+        "verification_status": "supported",
+        "unsupported_claims": [],
         "model": "deepseek-v4-flash",
     }
     assert events[-1]["data"] == {"stage": "completed", "message": "回答完成"}
@@ -120,9 +130,10 @@ def test_stream_learning_agent_reports_running_tools_for_study_plan():
     )
 
     assert [event["data"]["stage"] for event in events if event["event"] == "status"] == [
-        "retrieving",
-        "running_tools",
+        "reading",
+        "research",
         "generating",
+        "verification",
         "completed",
     ]
     assert events[-2]["data"]["tools_used"] == ["search_learning_notes", "create_study_plan"]
@@ -141,6 +152,34 @@ def test_stream_learning_agent_reports_empty_sources_without_retrieval():
     assert events[-2]["event"] == "metadata"
     assert events[-2]["data"]["sources"] == []
     assert events[-2]["data"]["tools_used"] == []
+    assert events[-2]["data"]["verification_status"] == "not_required"
+    assert events[-2]["data"]["unsupported_claims"] == []
+
+
+def test_stream_learning_agent_marks_unsupported_claims_after_verification():
+    events = collect_events(
+        stream_learning_agent(
+            "根据我的笔记解释 LangGraph",
+            InMemoryVectorStore(),
+            FakeStreamingChatModel(),
+            model_name="deepseek-v4-flash",
+        )
+    )
+
+    assert [event["data"]["stage"] for event in events if event["event"] == "status"] == [
+        "reading",
+        "research",
+        "generating",
+        "verification",
+        "completed",
+    ]
+    assert events[-2]["data"]["verification_status"] == "unsupported"
+    assert events[-2]["data"]["unsupported_claims"] == [
+        {
+            "claim": "根据我的笔记解释 LangGraph",
+            "reason": "回答需要知识库依据，但检索未返回可引用来源。",
+        }
+    ]
 
 
 def test_stream_learning_agent_skips_empty_chunk_content():
@@ -242,7 +281,7 @@ def test_stream_learning_agent_runs_sync_tools_with_to_thread(monkeypatch):
     )
 
     assert len(calls) == 1
-    assert calls[0][0] is run_tools
+    assert calls[0][0] is research_tools_stage
 
 
 def test_stream_learning_agent_propagates_cancellation():

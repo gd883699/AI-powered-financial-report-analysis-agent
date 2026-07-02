@@ -4,7 +4,7 @@ from typing import Any
 from langgraph.graph import END, StateGraph
 
 from learning_agent.agent.prompts import build_answer_prompt
-from learning_agent.agent.state import AgentState
+from learning_agent.agent.state import AgentState, StageEvent, UnsupportedClaim
 from learning_agent.knowledge.retriever import VectorStore
 from learning_agent.tools.calculator import calculate
 from learning_agent.tools.learning_notes import search_learning_notes
@@ -17,6 +17,18 @@ _CALCULATION_TEXT_REPLACEMENTS = {
 }
 _CALCULATION_CANDIDATE_RE = re.compile(r"\d[\d\s+\-*/%.()]*")
 _BINARY_OPERATION_RE = re.compile(r"\d\s*(?:\*\*|//|[+\-*/%])\s*\d")
+
+READING_STAGE = "reading"
+RESEARCH_STAGE = "research"
+VERIFICATION_STAGE = "verification"
+
+_STAGE_MESSAGES = {
+    READING_STAGE: "正在阅读问题并规划分析路径",
+    RESEARCH_STAGE: "正在检索资料并执行研究工具",
+    VERIFICATION_STAGE: "正在校验回答依据",
+}
+
+_UNSUPPORTED_REASON = "回答需要知识库依据，但检索未返回可引用来源。"
 
 
 def _normalized_calculation_text(message: str) -> str:
@@ -51,8 +63,32 @@ def choose_tools(message: str) -> list[str]:
     return tools
 
 
+def _append_stage(state: AgentState, stage: str) -> AgentState:
+    stage_trace = [*state.get("stage_trace", []), stage]
+    stage_events: list[StageEvent] = [
+        *state.get("stage_events", []),
+        {"stage": stage, "message": _STAGE_MESSAGES[stage]},
+    ]
+    return {
+        **state,
+        "current_stage": stage,
+        "stage_trace": stage_trace,
+        "stage_events": stage_events,
+    }
+
+
+def reading_stage(state: AgentState) -> AgentState:
+    selected_tools = choose_tools(state["message"])
+    support_required = "search_learning_notes" in selected_tools
+    return {
+        **_append_stage(state, READING_STAGE),
+        "selected_tools": selected_tools,
+        "support_required": support_required,
+    }
+
+
 def route_tools(state: AgentState) -> AgentState:
-    return {**state, "selected_tools": choose_tools(state["message"])}
+    return reading_stage(state)
 
 
 def run_tools(state: AgentState, vector_store: VectorStore) -> AgentState:
@@ -83,7 +119,13 @@ def run_tools(state: AgentState, vector_store: VectorStore) -> AgentState:
     }
 
 
-def _answer(state: AgentState, chat_model: Any) -> AgentState:
+def research_tools_stage(state: AgentState, vector_store: VectorStore) -> AgentState:
+    state = _append_stage(state, RESEARCH_STAGE)
+    return run_tools(state, vector_store)
+
+
+def research_stage(state: AgentState, vector_store: VectorStore, chat_model: Any) -> AgentState:
+    state = research_tools_stage(state, vector_store)
     chunks = state.get("retrieved_chunks", [])
     context = "\n\n".join(f"来源：{chunk.source_path}\n{chunk.text}" for chunk in chunks)
     tool_results = "\n\n".join(state.get("tool_answer_parts", []))
@@ -93,15 +135,39 @@ def _answer(state: AgentState, chat_model: Any) -> AgentState:
     return {**state, "answer": content}
 
 
+def _unsupported_claims(state: AgentState) -> list[UnsupportedClaim]:
+    if not state.get("support_required"):
+        return []
+    if state.get("retrieved_chunks"):
+        return []
+    return [{"claim": state["message"], "reason": _UNSUPPORTED_REASON}]
+
+
+def verification_stage(state: AgentState) -> AgentState:
+    state = _append_stage(state, VERIFICATION_STAGE)
+    unsupported_claims = _unsupported_claims(state)
+    if unsupported_claims:
+        verification_status = "unsupported"
+    elif state.get("support_required"):
+        verification_status = "supported"
+    else:
+        verification_status = "not_required"
+    return {
+        **state,
+        "verification_status": verification_status,
+        "unsupported_claims": unsupported_claims,
+    }
+
+
 def build_graph(vector_store: VectorStore, chat_model: Any):
     graph = StateGraph(AgentState)
-    graph.add_node("route_tools", route_tools)
-    graph.add_node("run_tools", lambda state: run_tools(state, vector_store))
-    graph.add_node("answer", lambda state: _answer(state, chat_model))
-    graph.set_entry_point("route_tools")
-    graph.add_edge("route_tools", "run_tools")
-    graph.add_edge("run_tools", "answer")
-    graph.add_edge("answer", END)
+    graph.add_node(READING_STAGE, reading_stage)
+    graph.add_node(RESEARCH_STAGE, lambda state: research_stage(state, vector_store, chat_model))
+    graph.add_node(VERIFICATION_STAGE, verification_stage)
+    graph.set_entry_point(READING_STAGE)
+    graph.add_edge(READING_STAGE, RESEARCH_STAGE)
+    graph.add_edge(RESEARCH_STAGE, VERIFICATION_STAGE)
+    graph.add_edge(VERIFICATION_STAGE, END)
     return graph.compile()
 
 

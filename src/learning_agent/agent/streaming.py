@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any, TypedDict
 
-from learning_agent.agent.graph import route_tools, run_tools
+from learning_agent.agent.graph import reading_stage, research_tools_stage, verification_stage
 from learning_agent.agent.prompts import build_answer_prompt
 from learning_agent.agent.state import AgentState
 from learning_agent.knowledge.retriever import VectorStore
@@ -55,13 +55,11 @@ async def stream_learning_agent(
     chat_model: Any,
     model_name: str,
 ) -> AsyncIterator[StreamEvent]:
-    yield _event("status", {"stage": "retrieving", "message": "正在检索知识库"})
+    state: AgentState = reading_stage({"message": message})
+    yield _event("status", state["stage_events"][-1])
 
-    state: AgentState = route_tools({"message": message})
-    selected = state.get("selected_tools", [])
-    if any(tool != "search_learning_notes" for tool in selected):
-        yield _event("status", {"stage": "running_tools", "message": "正在运行学习工具"})
-    state = await asyncio.to_thread(run_tools, state, vector_store)
+    state = await asyncio.to_thread(research_tools_stage, state, vector_store)
+    yield _event("status", state["stage_events"][-1])
 
     context = "\n\n".join(
         f"来源：{chunk.source_path}\n{chunk.text}" for chunk in state.get("retrieved_chunks", [])
@@ -87,11 +85,16 @@ async def stream_learning_agent(
         if text:
             yield _event("delta", {"text": text})
 
+    state = verification_stage(state)
+    yield _event("status", state["stage_events"][-1])
     yield _event(
         "metadata",
         {
             "sources": _source_payload(state),
             "tools_used": state.get("tools_used", []),
+            "stage_trace": state.get("stage_trace", []),
+            "verification_status": state.get("verification_status", "not_required"),
+            "unsupported_claims": state.get("unsupported_claims", []),
             "model": model_name,
         },
     )
