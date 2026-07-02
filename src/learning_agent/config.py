@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     knowledge_base_dir: Path = Field(default=Path("knowledge_base"), validation_alias="KNOWLEDGE_BASE_DIR")
     data_dir: Path = Field(default=Path(".data"), validation_alias="DATA_DIR")
     milvus_collection: str = Field(default="learning_notes_bge_v1", validation_alias="MILVUS_COLLECTION")
+    session_memory_mode: str = Field(default="memory", validation_alias="SESSION_MEMORY_MODE")
+    redis_url: str = Field(default="redis://localhost:6379/0", validation_alias="REDIS_URL")
+    session_memory_key_prefix: str = Field(default="agent", validation_alias="SESSION_MEMORY_KEY_PREFIX")
 
     model_config = SettingsConfigDict(
         env_file=".env",

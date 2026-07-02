@@ -3,6 +3,11 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any, TypedDict
 
+from learning_agent.agent.memory import (
+    SessionMemory,
+    build_intermediate_reasoning_summary,
+    build_memory_context,
+)
 from learning_agent.agent.graph import reading_stage, research_tools_stage, verification_stage
 from learning_agent.agent.prompts import build_answer_prompt
 from learning_agent.agent.state import AgentState
@@ -54,8 +59,14 @@ async def stream_learning_agent(
     vector_store: VectorStore,
     chat_model: Any,
     model_name: str,
+    session_id: str | None = None,
+    session_memory: SessionMemory | None = None,
 ) -> AsyncIterator[StreamEvent]:
-    state: AgentState = reading_stage({"message": message})
+    memory_context = ""
+    if session_id and session_memory is not None:
+        memory_context = build_memory_context(session_memory.load(session_id))
+
+    state: AgentState = reading_stage({"message": message, "memory_context": memory_context})
     yield _event("status", state["stage_events"][-1])
 
     state = await asyncio.to_thread(research_tools_stage, state, vector_store)
@@ -65,7 +76,7 @@ async def stream_learning_agent(
         f"来源：{chunk.source_path}\n{chunk.text}" for chunk in state.get("retrieved_chunks", [])
     )
     tool_results = "\n\n".join(state.get("tool_answer_parts", []))
-    prompt = build_answer_prompt(message, context, tool_results)
+    prompt = build_answer_prompt(message, context, tool_results, memory_context)
 
     yield _event("status", {"stage": "generating", "message": "正在生成回答"})
     try:
@@ -73,6 +84,7 @@ async def stream_learning_agent(
     except Exception as exc:
         raise ChatModelStreamError("chat model stream failed") from exc
 
+    answer_parts: list[str] = []
     while True:
         try:
             chunk = await anext(chunks)
@@ -83,9 +95,17 @@ async def stream_learning_agent(
 
         text = _chunk_text(chunk)
         if text:
+            answer_parts.append(text)
             yield _event("delta", {"text": text})
 
     state = verification_stage(state)
+    if session_id and session_memory is not None:
+        session_memory.append_turn(
+            session_id,
+            user_message=message,
+            assistant_message="".join(answer_parts),
+            intermediate_reasoning_summary=build_intermediate_reasoning_summary(state),
+        )
     yield _event("status", state["stage_events"][-1])
     yield _event(
         "metadata",

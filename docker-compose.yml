@@ -11,6 +11,8 @@ services:
     environment:
       - DATA_DIR=/app/.data
       - KNOWLEDGE_BASE_DIR=/app/knowledge_base
+      - SESSION_MEMORY_MODE=${SESSION_MEMORY_MODE:-memory}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
       - HF_HOME=/cache/huggingface
       - TRANSFORMERS_CACHE=/cache/huggingface/transformers
     ports:
@@ -34,6 +36,18 @@ services:
       - --port
       - "8000"
       - --reload
+  redis:
+    image: redis:7-alpine
+    container_name: learning-agent-redis-dev
+    ports:
+      - "6379:6379"
+    volumes:
+      - learning_agent_redis_data:/data
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
 
 volumes:
   learning_agent_hf_cache:
+  learning_agent_redis_data:

@@ -13,6 +13,7 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
+from learning_agent.agent.memory import SessionMemory, build_session_memory
 from learning_agent.agent.streaming import ChatModelStreamError, stream_learning_agent
 from learning_agent.api.errors import ClientError, map_exception
 from learning_agent.api.schemas import ChatRequest, HealthResponse, IndexResult
@@ -64,6 +65,7 @@ class AppRuntime:
         chat_model_ready: bool | None = None,
         embedding_model_ready: bool | None = None,
         vector_store_ready: bool | None = None,
+        session_memory: SessionMemory | None = None,
     ) -> None:
         self.settings = settings
         self.vector_store = vector_store
@@ -79,6 +81,7 @@ class AppRuntime:
         self.vector_store_ready = (
             vector_store_ready if vector_store_ready is not None else vector_store is not None
         )
+        self.session_memory = session_memory if session_memory is not None else build_session_memory(settings)
         self._vector_failure: RuntimeInitializationError | None = None
         self._chat_failure: RuntimeInitializationError | None = None
         self._vector_lock = threading.Lock()
@@ -174,6 +177,7 @@ class AppRuntime:
             self._sync_closed = True
 
         self._close_resource(self.vector_store, "Vector store")
+        self._close_resource(self.session_memory, "Session memory")
         if not callable(getattr(self.chat_model, "aclose", None)):
             self._close_resource(self.chat_model, "Chat model")
 
@@ -217,6 +221,7 @@ def create_app(
     vector_store_ready: bool | None = None,
     chat_model_name: str | None = None,
     frontend_origin: str | None = None,
+    session_memory: SessionMemory | None = None,
 ) -> FastAPI:
     settings = get_settings()
     runtime = AppRuntime(
@@ -226,6 +231,7 @@ def create_app(
         chat_model_ready=chat_model_ready,
         embedding_model_ready=embedding_model_ready,
         vector_store_ready=vector_store_ready,
+        session_memory=session_memory,
     )
 
     @asynccontextmanager
@@ -352,6 +358,8 @@ def create_app(
                     store,
                     model,
                     model_name=resolved_model_name,
+                    session_id=request.session_id,
+                    session_memory=runtime.session_memory,
                 ):
                     yield format_sse(item["event"], item["data"])
                 runtime.mark_chat_model_ready()

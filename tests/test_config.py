@@ -15,6 +15,9 @@ def test_settings_have_financial_report_defaults(monkeypatch):
         "KNOWLEDGE_BASE_DIR",
         "DATA_DIR",
         "MILVUS_COLLECTION",
+        "SESSION_MEMORY_MODE",
+        "REDIS_URL",
+        "SESSION_MEMORY_KEY_PREFIX",
     ):
         monkeypatch.delenv(key, raising=False)
 
@@ -32,6 +35,9 @@ def test_settings_have_financial_report_defaults(monkeypatch):
     assert settings.data_dir == Path(".data")
     assert settings.milvus_collection == "learning_notes_bge_v1"
     assert settings.milvus_db_path == Path(".data/milvus_lite.db")
+    assert settings.session_memory_mode == "memory"
+    assert settings.redis_url == "redis://localhost:6379/0"
+    assert settings.session_memory_key_prefix == "agent"
 
 
 def test_settings_detect_api_key_readiness(tmp_path: Path):
@@ -58,6 +64,9 @@ def test_settings_read_provider_values_from_environment(monkeypatch):
     monkeypatch.setenv("EMBEDDING_PROVIDER", "environment-embedding-provider")
     monkeypatch.setenv("EMBEDDING_MODEL", "environment-embedding-model")
     monkeypatch.setenv("FRONTEND_ORIGIN", "https://frontend.example.com")
+    monkeypatch.setenv("SESSION_MEMORY_MODE", "redis")
+    monkeypatch.setenv("REDIS_URL", "redis://redis:6379/2")
+    monkeypatch.setenv("SESSION_MEMORY_KEY_PREFIX", "test-agent")
 
     settings = Settings(_env_file=None)
 
@@ -68,3 +77,6 @@ def test_settings_read_provider_values_from_environment(monkeypatch):
     assert settings.embedding_provider == "environment-embedding-provider"
     assert settings.embedding_model == "environment-embedding-model"
     assert settings.frontend_origin == "https://frontend.example.com"
+    assert settings.session_memory_mode == "redis"
+    assert settings.redis_url == "redis://redis:6379/2"
+    assert settings.session_memory_key_prefix == "test-agent"

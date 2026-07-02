@@ -129,7 +129,12 @@ def research_stage(state: AgentState, vector_store: VectorStore, chat_model: Any
     chunks = state.get("retrieved_chunks", [])
     context = "\n\n".join(f"来源：{chunk.source_path}\n{chunk.text}" for chunk in chunks)
     tool_results = "\n\n".join(state.get("tool_answer_parts", []))
-    prompt = build_answer_prompt(state["message"], context, tool_results)
+    prompt = build_answer_prompt(
+        state["message"],
+        context,
+        tool_results,
+        state.get("memory_context", ""),
+    )
     response = chat_model.invoke(prompt)
     content = response.content if hasattr(response, "content") else str(response)
     return {**state, "answer": content}
@@ -171,6 +176,11 @@ def build_graph(vector_store: VectorStore, chat_model: Any):
     return graph.compile()
 
 
-def run_learning_agent(message: str, vector_store: VectorStore, chat_model: Any) -> AgentState:
+def run_learning_agent(
+    message: str,
+    vector_store: VectorStore,
+    chat_model: Any,
+    memory_context: str = "",
+) -> AgentState:
     app = build_graph(vector_store, chat_model)
-    return app.invoke({"message": message})
+    return app.invoke({"message": message, "memory_context": memory_context})

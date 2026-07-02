@@ -16,12 +16,18 @@ RISK_TAXONOMY_PROMPT = """风险分类最小集：
 """
 
 
-def build_answer_prompt(message: str, context: str, tool_results: str = "") -> str:
+def build_answer_prompt(
+    message: str,
+    context: str,
+    tool_results: str = "",
+    memory_context: str = "",
+) -> str:
     return f"""{SYSTEM_PROMPT}
 
 用户问题：
 {message}
 
+{memory_context + chr(10) if memory_context else ""}\
 可用财报上下文：
 {context if context else "没有检索到相关财报内容。"}
 

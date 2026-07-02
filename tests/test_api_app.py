@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from learning_agent.api.app import create_app
 from learning_agent.config import Settings
+from learning_agent.agent.memory import DisabledSessionMemory, InMemorySessionMemory
 from learning_agent.knowledge.retriever import InMemoryVectorStore
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
@@ -22,6 +23,17 @@ class FakeChatModel:
     async def astream(self, prompt: str):
         for text in ["测试", "回答"]:
             yield Chunk(text)
+
+
+class RecordingStreamingChatModel:
+    def __init__(self):
+        self.prompts = []
+        self.calls = 0
+
+    async def astream(self, prompt: str):
+        self.prompts.append(prompt)
+        self.calls += 1
+        yield Chunk(f"回答{self.calls}")
 
 
 class FailingChatModel:
@@ -190,6 +202,47 @@ def test_chat_stream_emits_ordered_sse_events_and_response_headers():
     assert '"model":"deepseek-v4-flash"' in response.text
     assert response.headers["cache-control"] == "no-cache"
     assert response.headers["x-accel-buffering"] == "no"
+
+
+def test_chat_stream_uses_session_id_to_restore_memory_context():
+    memory = InMemorySessionMemory()
+    model = RecordingStreamingChatModel()
+    app = create_app(
+        vector_store=InMemoryVectorStore(),
+        chat_model=model,
+        session_memory=memory,
+    )
+    client = TestClient(app)
+
+    first = client.post("/chat/stream", json={"message": "第一问", "session_id": "session-1"})
+    second = client.post("/chat/stream", json={"message": "继续", "session_id": "session-1"})
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert "历史会话上下文" not in model.prompts[0]
+    assert "历史会话上下文" in model.prompts[1]
+    assert "用户：第一问" in model.prompts[1]
+    assert "助手：回答1" in model.prompts[1]
+    snapshot = memory.load("session-1")
+    assert [message.content for message in snapshot.chat_history] == ["第一问", "回答1", "继续", "回答2"]
+    assert "verification:" in snapshot.intermediate_reasoning_summary
+
+
+def test_chat_stream_skips_memory_when_session_memory_is_disabled():
+    memory = DisabledSessionMemory()
+    model = RecordingStreamingChatModel()
+    app = create_app(
+        vector_store=InMemoryVectorStore(),
+        chat_model=model,
+        session_memory=memory,
+    )
+    client = TestClient(app)
+
+    client.post("/chat/stream", json={"message": "第一问", "session_id": "session-1"})
+    client.post("/chat/stream", json={"message": "继续", "session_id": "session-1"})
+
+    assert "历史会话上下文" not in model.prompts[1]
+    assert memory.load("session-1").chat_history == []
 
 
 def test_chat_stream_without_model_returns_fixed_error_code(monkeypatch):
