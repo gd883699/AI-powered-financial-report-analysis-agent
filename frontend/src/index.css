@@ -29,7 +29,8 @@ body {
 }
 
 button,
-textarea {
+textarea,
+input {
   font: inherit;
 }
 
@@ -38,13 +39,15 @@ button {
 }
 
 button:disabled,
-textarea:disabled {
+textarea:disabled,
+input:disabled {
   cursor: not-allowed;
   opacity: 0.62;
 }
 
 button:focus-visible,
-textarea:focus-visible {
+textarea:focus-visible,
+input:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
@@ -109,8 +112,215 @@ textarea:focus-visible {
 .workspace {
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-columns: 360px minmax(0, 1fr) 360px;
   background: var(--surface);
+}
+
+.report-panel {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+  border-right: 1px solid var(--border);
+  background: var(--surface-muted);
+}
+
+.report-upload {
+  display: grid;
+  gap: 10px;
+}
+
+.upload-button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  color: #ffffff;
+  background: var(--accent);
+  cursor: pointer;
+}
+
+.upload-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.upload-button input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.report-upload-status,
+.empty-report-section {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.report-sections {
+  display: grid;
+  gap: 18px;
+  margin-top: 18px;
+}
+
+.report-sections section {
+  display: grid;
+  gap: 10px;
+}
+
+.report-sections h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.report-summary dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.report-summary dl div {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.report-summary dt,
+.report-summary dd {
+  margin: 0;
+  font-size: 13px;
+}
+
+.report-summary dt {
+  color: var(--text-muted);
+}
+
+.report-summary dd {
+  overflow-wrap: anywhere;
+}
+
+.metrics-table-wrap {
+  overflow-x: auto;
+}
+
+.metrics-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.metrics-table th,
+.metrics-table td {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.metrics-table th {
+  color: var(--text-muted);
+  font-weight: 650;
+}
+
+.risk-list {
+  display: grid;
+  gap: 10px;
+}
+
+.risk-item {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.risk-item div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.risk-item span {
+  min-width: 28px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  text-align: center;
+  font-size: 12px;
+}
+
+.risk-item span[data-level='high'] {
+  color: var(--danger);
+  background: #f5e4e1;
+}
+
+.risk-item p,
+.risk-item small {
+  margin: 0;
+}
+
+.risk-item small {
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.chunk-viewer {
+  display: grid;
+  gap: 10px;
+}
+
+.chunk-list {
+  display: grid;
+  gap: 6px;
+}
+
+.chunk-list button {
+  min-height: 34px;
+  padding: 7px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--surface);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.chunk-list button[data-selected='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.chunk-preview {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.chunk-preview strong {
+  overflow-wrap: anywhere;
+  color: var(--accent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.chunk-preview p {
+  max-height: 180px;
+  overflow-y: auto;
+  margin: 0;
+  line-height: 1.55;
 }
 
 .chat-column {
@@ -427,6 +637,12 @@ textarea:focus-visible {
 
   .workspace {
     grid-template-columns: 1fr;
+  }
+
+  .report-panel {
+    max-height: none;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
   }
 
   .chat-column {
