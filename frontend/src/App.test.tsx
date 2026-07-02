@@ -1,6 +1,8 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { uploadReportPdf } from './api/client'
 import App from './App'
 
 vi.mock('./api/client', () => ({
@@ -12,13 +14,84 @@ vi.mock('./api/client', () => ({
     chat_model: 'deepseek-v4-flash',
   }),
   streamChat: vi.fn(),
+  uploadReportPdf: vi.fn().mockResolvedValue({
+    metadata: {
+      title: 'Example Technology Co Ltd 2025 Annual Report',
+      company_name: 'Example Technology Co Ltd',
+      year: 2025,
+      source_path: 'example-2025.pdf',
+      page_count: 2,
+    },
+    metrics: [
+      {
+        metric_id: 'metric-revenue',
+        report_id: 'example-2025',
+        name: '营业收入',
+        value: '1250.30',
+        unit: '亿元',
+        currency: 'CNY',
+        citation: {
+          report_id: 'example-2025',
+          page_number: 1,
+          chunk_id: 'chunk-revenue',
+          excerpt: '营业收入为 1250.30 亿元。',
+        },
+      },
+    ],
+    risks: [
+      {
+        risk_id: 'risk-cashflow',
+        report_id: 'example-2025',
+        category: '现金流风险',
+        level: 'medium',
+        description: '经营现金流低于净利润，需要关注回款质量。',
+        citation: {
+          report_id: 'example-2025',
+          page_number: 2,
+          chunk_id: 'chunk-risk',
+          excerpt: '经营现金流净额同比下降。',
+        },
+      },
+    ],
+    chunks: [
+      {
+        text: '营业收入为 1250.30 亿元。',
+        source_path: 'example-2025.pdf',
+        chunk_id: 'chunk-revenue',
+        page_number: 1,
+      },
+    ],
+  }),
 }))
 
 describe('App', () => {
+  afterEach(() => {
+    cleanup()
+    vi.clearAllMocks()
+  })
+
   it('shows the welcome state and example questions', async () => {
     render(<App />)
 
     expect(await screen.findByText('Financial Report Analysis')).toBeVisible()
     expect(screen.getByRole('button', { name: /总结这份年报/ })).toBeVisible()
+  })
+
+  it('uploads a PDF and renders report metrics risks and source chunks', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    const file = new File(['fake pdf'], 'example-2025.pdf', {
+      type: 'application/pdf',
+    })
+
+    await user.upload(await screen.findByLabelText('上传年报 PDF'), file)
+
+    expect(uploadReportPdf).toHaveBeenCalledWith(file)
+    expect(await screen.findByText('Example Technology Co Ltd')).toBeVisible()
+    expect(screen.getByRole('columnheader', { name: '指标' })).toBeVisible()
+    expect(screen.getByRole('cell', { name: '营业收入' })).toBeVisible()
+    expect(screen.getByText('现金流风险')).toBeVisible()
+    expect(screen.getByText('chunk-revenue')).toBeVisible()
   })
 })

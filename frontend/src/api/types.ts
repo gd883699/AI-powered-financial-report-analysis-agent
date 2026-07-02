@@ -13,6 +13,54 @@ export type SourceReference = {
   excerpt: string
 }
 
+export type ReportMetadata = {
+  title: string
+  company_name: string | null
+  year: number | null
+  source_path: string
+  page_count: number
+}
+
+export type ReportChunk = {
+  text: string
+  source_path: string
+  chunk_id: string
+  page_number: number
+}
+
+export type ReportCitation = {
+  report_id: string
+  page_number: number
+  chunk_id: string | null
+  excerpt: string
+}
+
+export type ReportMetric = {
+  metric_id: string
+  report_id: string
+  name: string
+  value: string | number
+  unit: string | null
+  currency: string | null
+  citation: ReportCitation
+}
+
+export type ReportRisk = {
+  risk_id: string
+  report_id: string
+  category: string
+  level: 'low' | 'medium' | 'high'
+  description: string
+  citation: ReportCitation
+}
+
+export type ReportAnalysisResult = {
+  metadata: ReportMetadata
+  chunks: ReportChunk[]
+  metrics: ReportMetric[]
+  risks: ReportRisk[]
+}
+
 export type StatusData = {
   stage: 'reading' | 'research' | 'generating' | 'verification' | 'completed'
   message: string

@@ -1,5 +1,5 @@
 import { parseSseStream } from './sse'
-import type { HealthResponse, SseEvent } from './types'
+import type { HealthResponse, ReportAnalysisResult, SseEvent } from './types'
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
 
@@ -32,4 +32,25 @@ export async function* streamChat(
   }
 
   yield* parseSseStream(response.body)
+}
+
+export async function uploadReportPdf(file: File): Promise<ReportAnalysisResult> {
+  const body = new FormData()
+  body.append('file', file)
+
+  const response = await fetch(`${API_BASE_URL}/reports/pdf/parse`, {
+    method: 'POST',
+    body,
+  })
+
+  if (!response.ok) {
+    throw new Error(`Report upload failed: ${response.status}`)
+  }
+
+  const payload = await response.json()
+  return {
+    ...payload,
+    metrics: payload.metrics ?? [],
+    risks: payload.risks ?? [],
+  }
 }
