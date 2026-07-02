@@ -33,6 +33,9 @@ def test_run_learning_agent_uses_retrieval_context():
     assert result["answer"] == "这是基于知识库的回答。来源：agent.md"
     assert result["tools_used"] == ["search_learning_notes"]
     assert result["retrieved_chunks"][0].source_path == "agent.md"
+    assert result["stage_trace"] == ["reading", "research", "verification"]
+    assert result["current_stage"] == "verification"
+    assert result["unsupported_claims"] == []
 
 
 def test_run_learning_agent_includes_tool_outputs_in_prompt():
@@ -44,6 +47,21 @@ def test_run_learning_agent_includes_tool_outputs_in_prompt():
     assert result["tools_used"] == ["search_learning_notes", "create_study_plan"]
     assert "工具执行结果" in model.prompt
     assert "第 1 天" in model.prompt
+
+
+def test_run_learning_agent_marks_unsupported_claims_when_required_context_is_missing():
+    store = InMemoryVectorStore()
+
+    result = run_learning_agent("根据我的笔记解释 LangGraph", store, FakeChatModel())
+
+    assert result["stage_trace"] == ["reading", "research", "verification"]
+    assert result["verification_status"] == "unsupported"
+    assert result["unsupported_claims"] == [
+        {
+            "claim": "根据我的笔记解释 LangGraph",
+            "reason": "回答需要知识库依据，但检索未返回可引用来源。",
+        }
+    ]
 
 
 def test_run_tools_calculates_expression_embedded_in_question():

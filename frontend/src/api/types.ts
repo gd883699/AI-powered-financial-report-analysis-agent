@@ -14,13 +14,19 @@ export type SourceReference = {
 }
 
 export type StatusData = {
-  stage: 'retrieving' | 'running_tools' | 'generating' | 'completed'
+  stage: 'reading' | 'research' | 'generating' | 'verification' | 'completed'
   message: string
 }
 
 export type MetadataData = {
   sources: SourceReference[]
   tools_used: string[]
+  stage_trace?: Array<'reading' | 'research' | 'verification'>
+  verification_status?: 'supported' | 'unsupported' | 'not_required'
+  unsupported_claims?: Array<{
+    claim: string
+    reason: string
+  }>
   model: string
 }
 
