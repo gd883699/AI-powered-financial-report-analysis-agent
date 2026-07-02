@@ -75,6 +75,14 @@ class Metric(BaseModel):
     citation: Citation
 
 
+class FinancialMetric(BaseModel):
+    name: str = Field(min_length=1)
+    value: Decimal
+    period: str = Field(min_length=1)
+    source_page: int = Field(ge=1)
+    source_chunk_id: str = Field(min_length=1)
+
+
 class Risk(BaseModel):
     risk_id: str = Field(min_length=1)
     report_id: str = Field(min_length=1)
