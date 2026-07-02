@@ -65,6 +65,23 @@ class Citation(BaseModel):
     excerpt: str = Field(min_length=1)
 
 
+RiskType = Literal["operating", "financial", "compliance", "audit"]
+RiskSeverity = Literal["low", "medium", "high"]
+
+
+class RiskEvidence(BaseModel):
+    chunk: str = Field(min_length=1)
+    page: int = Field(ge=1)
+    excerpt: str = Field(min_length=1)
+
+
+class RiskItem(BaseModel):
+    risk_type: RiskType
+    description: str = Field(min_length=1)
+    severity: RiskSeverity
+    evidence: RiskEvidence
+
+
 class Metric(BaseModel):
     metric_id: str = Field(min_length=1)
     report_id: str = Field(min_length=1)
@@ -87,6 +104,6 @@ class Risk(BaseModel):
     risk_id: str = Field(min_length=1)
     report_id: str = Field(min_length=1)
     category: str = Field(min_length=1)
-    level: Literal["low", "medium", "high"]
+    level: RiskSeverity
     description: str = Field(min_length=1)
     citation: Citation

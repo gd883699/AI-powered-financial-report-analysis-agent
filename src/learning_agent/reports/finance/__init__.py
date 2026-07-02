@@ -8,6 +8,8 @@ from learning_agent.reports.finance.models import (
     Page,
     Report,
     Risk,
+    RiskEvidence,
+    RiskItem,
 )
 
 __all__ = [
@@ -20,4 +22,6 @@ __all__ = [
     "Page",
     "Report",
     "Risk",
+    "RiskEvidence",
+    "RiskItem",
 ]
