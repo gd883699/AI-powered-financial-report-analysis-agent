@@ -2,7 +2,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { uploadReportPdf } from './api/client'
+import { analyzeReportPdf, streamChat } from './api/client'
 import App from './App'
 
 vi.mock('./api/client', () => ({
@@ -13,8 +13,26 @@ vi.mock('./api/client', () => ({
     vector_store_ready: true,
     chat_model: 'deepseek-v4-flash',
   }),
-  streamChat: vi.fn(),
-  uploadReportPdf: vi.fn().mockResolvedValue({
+  streamChat: vi.fn(async function* () {
+    yield {
+      event: 'metadata',
+      data: {
+        sources: [
+          {
+            path: 'example-2025.pdf',
+            title: 'example-2025',
+            chunk_id: 'chunk-risk',
+            excerpt: '经营现金流净额同比下降。',
+            page_number: 2,
+          },
+        ],
+        tools_used: ['search_learning_notes'],
+        model: 'deepseek-v4-flash',
+      },
+    }
+  }),
+  analyzeReportPdf: vi.fn().mockResolvedValue({
+    report_id: 'example-2025',
     metadata: {
       title: 'Example Technology Co Ltd 2025 Annual Report',
       company_name: 'Example Technology Co Ltd',
@@ -87,11 +105,30 @@ describe('App', () => {
 
     await user.upload(await screen.findByLabelText('上传年报 PDF'), file)
 
-    expect(uploadReportPdf).toHaveBeenCalledWith(file)
+    expect(analyzeReportPdf).toHaveBeenCalledWith(file)
     expect(await screen.findByText('Example Technology Co Ltd')).toBeVisible()
     expect(screen.getByRole('columnheader', { name: '指标' })).toBeVisible()
     expect(screen.getByRole('cell', { name: '营业收入' })).toBeVisible()
     expect(screen.getByText('现金流风险')).toBeVisible()
     expect(screen.getByText('chunk-revenue')).toBeVisible()
+  })
+
+  it('binds chat requests to the active analyzed report', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.upload(
+      await screen.findByLabelText('上传年报 PDF'),
+      new File(['fake pdf'], 'example-2025.pdf', { type: 'application/pdf' }),
+    )
+    await screen.findByText('Example Technology Co Ltd')
+
+    await user.click(screen.getByRole('button', { name: /总结这份年报/ }))
+
+    expect(streamChat).toHaveBeenCalledWith(
+      expect.stringMatching(/总结这份年报/),
+      { reportId: 'example-2025' },
+      expect.any(AbortSignal),
+    )
   })
 })

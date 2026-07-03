@@ -11,6 +11,14 @@ type SourcePanelProps = {
   onClose: () => void
 }
 
+function sourcePageNumber(source: SourceReference) {
+  if (source.page_number) {
+    return source.page_number
+  }
+  const match = source.chunk_id.match(/page-(\d+)/)
+  return match ? Number(match[1]) : null
+}
+
 export function SourcePanel({
   sources,
   selectedSource,
@@ -37,6 +45,7 @@ export function SourcePanel({
           {sources.map((source, index) => {
             const expanded = activeSource === index
             const label = source.title || source.path
+            const pageNumber = sourcePageNumber(source)
 
             return (
               <section
@@ -56,6 +65,7 @@ export function SourcePanel({
                   <ChevronDown aria-hidden="true" />
                 </button>
                 <p className="source-path">{source.path}</p>
+                {pageNumber ? <p className="source-chunk">第 {pageNumber} 页</p> : null}
                 <p className="source-chunk">{source.chunk_id}</p>
                 {expanded ? <p className="source-excerpt">{source.excerpt}</p> : null}
               </section>

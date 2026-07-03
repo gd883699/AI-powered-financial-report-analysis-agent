@@ -1,6 +1,7 @@
 import { useCallback, useReducer, useRef } from 'react'
 
 import { streamChat } from '../api/client'
+import type { ChatRequestOptions } from '../api/types'
 import { chatReducer, initialChatState } from './reducer'
 
 export function useChat() {
@@ -8,7 +9,7 @@ export function useChat() {
   const controllerRef = useRef<AbortController | null>(null)
 
   const send = useCallback(
-    async (message: string) => {
+    async (message: string, options: ChatRequestOptions = {}) => {
       const normalized = message.trim()
       if (!normalized || state.isStreaming) {
         return
@@ -16,10 +17,10 @@ export function useChat() {
 
       const controller = new AbortController()
       controllerRef.current = controller
-      dispatch({ type: 'requestStarted', message: normalized })
+      dispatch({ type: 'requestStarted', message: normalized, reportId: options.reportId })
 
       try {
-        for await (const event of streamChat(normalized, controller.signal)) {
+        for await (const event of streamChat(normalized, options, controller.signal)) {
           if (event.event === 'status') {
             dispatch({ type: 'statusReceived', status: event.data })
           } else if (event.event === 'delta') {
@@ -57,9 +58,9 @@ export function useChat() {
 
   const retry = useCallback(() => {
     if (state.lastQuestion) {
-      void send(state.lastQuestion)
+      void send(state.lastQuestion, { reportId: state.lastReportId })
     }
-  }, [send, state.lastQuestion])
+  }, [send, state.lastQuestion, state.lastReportId])
 
   const selectSource = useCallback((index: number | null) => {
     dispatch({ type: 'sourceSelected', index })

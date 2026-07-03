@@ -21,6 +21,7 @@ export type ChatState = {
   sources: SourceReference[]
   selectedSource: number | null
   lastQuestion: string
+  lastReportId: string | null
 }
 
 export const initialChatState: ChatState = {
@@ -30,10 +31,11 @@ export const initialChatState: ChatState = {
   sources: [],
   selectedSource: null,
   lastQuestion: '',
+  lastReportId: null,
 }
 
 export type ChatAction =
-  | { type: 'requestStarted'; message: string }
+  | { type: 'requestStarted'; message: string; reportId?: string | null }
   | { type: 'statusReceived'; status: StatusData }
   | { type: 'deltaReceived'; text: string }
   | { type: 'metadataReceived'; metadata: MetadataData }
@@ -98,6 +100,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       sources: [],
       selectedSource: null,
       lastQuestion: action.message,
+      lastReportId: action.reportId ?? null,
     }
   }
 

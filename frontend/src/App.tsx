@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-import { getHealth, uploadReportPdf } from './api/client'
+import { analyzeReportPdf, getHealth } from './api/client'
 import type { HealthResponse, ReportAnalysisResult } from './api/types'
 import { useChat } from './chat/useChat'
 import { Composer } from './components/Composer'
@@ -46,6 +46,11 @@ function App() {
       health.vector_store_ready,
   )
   const model = health?.chat_model ?? 'deepseek-v4-flash'
+  const activeReportId = report?.report_id ?? null
+
+  const sendWithActiveReport = (message: string) => {
+    void send(message, { reportId: activeReportId })
+  }
 
   const handleReportUpload = async (file: File) => {
     setReportStatus('uploading')
@@ -53,7 +58,7 @@ function App() {
 
     try {
       setReportStatus('analyzing')
-      const result = await uploadReportPdf(file)
+      const result = await analyzeReportPdf(file)
       setReport(result)
       setReportStatus('ready')
     } catch {
@@ -75,7 +80,7 @@ function App() {
 
         <section className="chat-column">
           {state.messages.length === 0 ? (
-            <Welcome onExample={(question) => void send(question)} />
+            <Welcome onExample={sendWithActiveReport} />
           ) : (
             <MessageList
               messages={state.messages}
@@ -101,7 +106,7 @@ function App() {
           <Composer
             disabled={!connected}
             streaming={state.isStreaming}
-            onSend={(message) => void send(message)}
+            onSend={sendWithActiveReport}
             onStop={stop}
           />
         </section>

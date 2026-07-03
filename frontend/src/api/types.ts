@@ -13,6 +13,7 @@ export type SourceReference = {
   excerpt: string
   report_id?: string
   page_number?: number
+  page_number?: number | null
 }
 
 export type ReportMetadata = {
@@ -57,10 +58,15 @@ export type ReportRisk = {
 }
 
 export type ReportAnalysisResult = {
+  report_id: string
   metadata: ReportMetadata
   chunks: ReportChunk[]
   metrics: ReportMetric[]
   risks: ReportRisk[]
+}
+
+export type ChatRequestOptions = {
+  reportId?: string | null
 }
 
 export type StatusData = {

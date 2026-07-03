@@ -27,6 +27,7 @@ describe('chatReducer', () => {
     let state = chatReducer(initialChatState, {
       type: 'requestStarted',
       message: '解释 RAG',
+      reportId: 'report-2025',
     })
     state = chatReducer(state, {
       type: 'requestFailed',
@@ -34,6 +35,7 @@ describe('chatReducer', () => {
     })
 
     expect(state.lastQuestion).toBe('解释 RAG')
+    expect(state.lastReportId).toBe('report-2025')
     expect(state.messages.at(-1)?.status).toBe('error')
   })
 
