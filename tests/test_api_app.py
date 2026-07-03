@@ -25,6 +25,42 @@ class FakeChatModel:
             yield Chunk(text)
 
 
+class FakeReportAnalysisChatModel(FakeChatModel):
+    def invoke(self, prompt: str):
+        class Response:
+            def __init__(self, content: str) -> None:
+                self.content = content
+
+        if "FinancialMetric" in prompt:
+            return Response(
+                """[
+                  {
+                    "name": "Operating revenue",
+                    "value": "1250.30",
+                    "period": "2025",
+                    "source_page": 1,
+                    "source_chunk_id": "sample-annual-report.pdf:page-1:chunk-0"
+                  }
+                ]"""
+            )
+        return Response(
+            """{
+              "risks": [
+                {
+                  "risk_type": "financial",
+                  "description": "Operating cash flow declined, creating liquidity pressure.",
+                  "severity": "high",
+                  "evidence": {
+                    "chunk": "sample-annual-report.pdf:page-2:chunk-0",
+                    "page": 2,
+                    "excerpt": "Cash flow pressure increased during the reporting period."
+                  }
+                }
+              ]
+            }"""
+        )
+
+
 class RecordingStreamingChatModel:
     def __init__(self):
         self.prompts = []
@@ -158,6 +194,56 @@ def test_parse_report_pdf_returns_clear_error_for_broken_pdf():
     with pdf_path.open("rb") as file:
         response = TestClient(app).post(
             "/reports/pdf/parse",
+            files={"file": ("broken-report.pdf", file, "application/pdf")},
+        )
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Unable to read PDF: broken-report.pdf"}
+
+
+def test_analyze_report_pdf_indexes_chunks_and_returns_metrics_and_risks():
+    store = InMemoryVectorStore()
+    app = create_app(vector_store=store, chat_model=FakeReportAnalysisChatModel())
+    pdf_path = FIXTURES_DIR / "sample-annual-report.pdf"
+
+    with pdf_path.open("rb") as file:
+        response = TestClient(app).post(
+            "/reports/pdf/analyze",
+            files={"file": ("sample-annual-report.pdf", file, "application/pdf")},
+        )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["report_id"] == "sample-annual-report-pdf-2025"
+    assert payload["metadata"]["company_name"] == "Example Technology Co Ltd"
+    assert payload["chunks"]
+    assert payload["metrics"]
+    assert payload["metrics"][0]["citation"] == {
+        "report_id": "sample-annual-report-pdf-2025",
+        "page_number": 1,
+        "chunk_id": "sample-annual-report.pdf:page-1:chunk-0",
+        "excerpt": "Operating revenue",
+    }
+    assert payload["risks"]
+    assert payload["risks"][0]["citation"] == {
+        "report_id": "sample-annual-report-pdf-2025",
+        "page_number": 2,
+        "chunk_id": "sample-annual-report.pdf:page-2:chunk-0",
+        "excerpt": "Cash flow pressure increased during the reporting period.",
+    }
+
+    indexed = store.search("Operating", report_id=payload["report_id"], limit=10)
+    assert indexed
+    assert {result.report_id for result in indexed} == {payload["report_id"]}
+
+
+def test_analyze_report_pdf_returns_clear_error_for_broken_pdf():
+    app = create_app(vector_store=InMemoryVectorStore(), chat_model=FakeReportAnalysisChatModel())
+    pdf_path = FIXTURES_DIR / "broken-report.pdf"
+
+    with pdf_path.open("rb") as file:
+        response = TestClient(app).post(
+            "/reports/pdf/analyze",
             files={"file": ("broken-report.pdf", file, "application/pdf")},
         )
 

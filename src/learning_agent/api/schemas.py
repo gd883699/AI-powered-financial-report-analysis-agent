@@ -47,3 +47,26 @@ class ReportAnalysisResult(BaseModel):
     report_id: str
     metrics: list[Metric] = Field(default_factory=list)
     risks: list[Risk] = Field(default_factory=list)
+
+
+class ReportMetadataResponse(BaseModel):
+    title: str | None = None
+    company_name: str | None = None
+    year: int | None = None
+    source_path: str
+    page_count: int
+
+
+class ReportChunkResponse(BaseModel):
+    text: str
+    source_path: str
+    chunk_id: str
+    page_number: int
+
+
+class ReportAnalysisResponse(BaseModel):
+    report_id: str
+    metadata: ReportMetadataResponse
+    chunks: list[ReportChunkResponse]
+    metrics: list[Metric]
+    risks: list[Risk]

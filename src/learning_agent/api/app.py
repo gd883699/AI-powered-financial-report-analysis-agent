@@ -16,7 +16,7 @@ from fastapi.responses import StreamingResponse
 from learning_agent.agent.memory import SessionMemory, build_session_memory
 from learning_agent.agent.streaming import ChatModelStreamError, stream_learning_agent
 from learning_agent.api.errors import ClientError, map_exception
-from learning_agent.api.schemas import ChatRequest, HealthResponse, IndexResult
+from learning_agent.api.schemas import ChatRequest, HealthResponse, IndexResult, ReportAnalysisResponse
 from learning_agent.api.sse import format_sse
 from learning_agent.config import Settings, get_settings
 from learning_agent.knowledge.embeddings import build_embeddings
@@ -24,6 +24,9 @@ from learning_agent.knowledge.indexer import index_markdown_directory
 from learning_agent.knowledge.pdf_loader import PdfParseError, load_and_chunk_pdf
 from learning_agent.knowledge.retriever import MilvusClientVectorStore, VectorStore
 from learning_agent.llm.factory import build_chat_model, build_milvus_uri
+from learning_agent.reports.finance.extraction import FinancialMetricExtractionError
+from learning_agent.reports.finance.pipeline import ReportAnalysisError, analyze_pdf_report
+from learning_agent.reports.finance.risk_extractor import RiskExtractionError
 
 
 logger = logging.getLogger(__name__)
@@ -316,6 +319,74 @@ def create_app(
                 for chunk in chunks
             ],
         }
+
+    @app.post("/reports/pdf/analyze", response_model=ReportAnalysisResponse)
+    def analyze_report_pdf(file: UploadFile = File(...)) -> ReportAnalysisResponse:
+        filename = Path(file.filename or "uploaded-report.pdf").name
+        if not filename.lower().endswith(".pdf"):
+            raise HTTPException(status_code=400, detail="Only PDF files are supported.")
+
+        try:
+            store = runtime.ensure_vector_store()
+        except RuntimeInitializationError:
+            raise HTTPException(
+                status_code=503,
+                detail="本地 Embedding 或向量库尚未就绪。",
+            ) from None
+
+        try:
+            model = runtime.ensure_chat_model()
+        except ChatModelNotConfigured:
+            raise HTTPException(
+                status_code=503,
+                detail="聊天模型尚未配置，请检查 DeepSeek API Key。",
+            ) from None
+        except RuntimeInitializationError:
+            raise HTTPException(
+                status_code=503,
+                detail="聊天模型尚未就绪。",
+            ) from None
+
+        try:
+            with tempfile.TemporaryDirectory() as temp_dir:
+                temp_path = Path(temp_dir) / filename
+                with temp_path.open("wb") as output:
+                    shutil.copyfileobj(file.file, output)
+                analysis = analyze_pdf_report(
+                    temp_path,
+                    source_name=filename,
+                    vector_store=store,
+                    chat_model=model,
+                )
+        except PdfParseError as exc:
+            status_code = 422 if "does not contain extractable text" in str(exc) else 400
+            raise HTTPException(status_code=status_code, detail=str(exc)) from None
+        except (FinancialMetricExtractionError, RiskExtractionError, ReportAnalysisError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        finally:
+            file.file.close()
+
+        return ReportAnalysisResponse(
+            report_id=analysis.report_id,
+            metadata={
+                "title": analysis.metadata.title,
+                "company_name": analysis.metadata.company_name,
+                "year": analysis.metadata.year,
+                "source_path": analysis.metadata.source_path,
+                "page_count": analysis.metadata.page_count,
+            },
+            chunks=[
+                {
+                    "text": chunk.text,
+                    "source_path": chunk.source_path,
+                    "chunk_id": chunk.chunk_id,
+                    "page_number": chunk.page_number,
+                }
+                for chunk in analysis.chunks
+            ],
+            metrics=analysis.metrics,
+            risks=analysis.risks,
+        )
 
     @app.post("/chat/stream")
     def chat_stream(request: ChatRequest) -> StreamingResponse:
