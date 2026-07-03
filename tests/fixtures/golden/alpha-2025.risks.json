@@ -1,0 +1,12 @@
+[
+  {
+    "risk_type": "operating",
+    "description": "前五大客户销售额占比较高，核心客户需求下降可能影响收入。",
+    "severity": "medium",
+    "evidence": {
+      "chunk": "alpha-2025:p27:c0",
+      "page": 27,
+      "excerpt": "公司主要客户集中度较高，前五大客户销售额占年度销售总额的 62%，若核心客户需求下降将影响收入。"
+    }
+  }
+]
