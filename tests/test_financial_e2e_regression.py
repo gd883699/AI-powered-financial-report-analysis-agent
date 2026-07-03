@@ -112,11 +112,12 @@ def test_report_rag_isolation():
         year=beta.year,
     )
 
-    alpha_results = store.search("客户集中度", limit=10, report_id=alpha.report_id)
-    beta_results = store.search("客户集中度", limit=10, report_id=beta.report_id)
+    alpha_results = store.search("销售总额", limit=10, report_id=alpha.report_id)
+    beta_results = store.search("销售总额", limit=10, report_id=beta.report_id)
 
     assert alpha_results
     assert all(result.report_id == alpha.report_id for result in alpha_results)
+    assert "销售总额" in alpha_results[0].text
     assert beta_results == []
 
 
