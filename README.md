@@ -2,6 +2,170 @@
 
 这是一个用于财报分析的 Python + React Agent 项目，面向上市公司年报内容总结、关键财务信息提取、风险识别和智能问答场景。
 
+## 10 分钟 Demo Handoff
+
+这条路径面向第一次拿到项目的人：按顺序执行，目标是在浏览器里完成一次“上传年报 PDF、查看解析结果、提出财报分析问题”的体验。
+
+### 0. 准备配置
+
+```bash
+cp .env.docker.example .env
+```
+
+在 `.env` 中填写：
+
+```text
+DEEPSEEK_API_KEY=你的 DeepSeek API Key
+```
+
+不要把 `.env`、API Key、运行日志或截图中的密钥提交到 Git。
+
+### 1. 一键启动后端和前端
+
+打开两个终端。
+
+终端 A：启动 Docker 后端。
+
+```bash
+docker compose up -d api
+curl http://localhost:8000/health
+```
+
+预期看到类似结果：
+
+```json
+{
+  "status": "ok",
+  "chat_model_ready": true,
+  "embedding_model_ready": false,
+  "vector_store_ready": false,
+  "chat_model": "deepseek-v4-flash"
+}
+```
+
+终端 B：启动 Web 前端。
+
+```bash
+cd frontend
+npm install
+npm run dev -- --host 127.0.0.1
+```
+
+浏览器打开：
+
+```text
+http://127.0.0.1:5173/
+```
+
+页面右上角会显示当前模型名。首次打开时，如果向量库还没索引，连接状态可能显示未就绪；完成下一步索引后刷新页面即可。
+
+### 2. 索引财报资料
+
+回到终端 A：
+
+```bash
+curl -X POST http://localhost:8000/documents/index
+```
+
+预期看到类似结果：
+
+```json
+{
+  "files_indexed": 1,
+  "chunks_indexed": 1,
+  "embedding_model": "BAAI/bge-small-zh-v1.5",
+  "message": "Indexed 1 files into 1 chunks"
+}
+```
+
+首次索引会加载本地 BGE 模型，耗时取决于本机和网络缓存状态。
+
+### 3. 上传 PDF
+
+在浏览器左侧报告面板点击 `上传 PDF`。
+
+可直接选择仓库内置样例文件：
+
+```text
+tests/fixtures/sample-annual-report.pdf
+```
+
+上传成功后，预期左侧报告面板显示：
+
+- 公司/标题：`Example Technology Co Ltd`
+- 年份：`2025`
+- 页数：`2`
+- 文件：`sample-annual-report.pdf`
+- Source chunks：至少看到第 1 页和第 2 页的文本块
+
+### 4. 查看 Metrics / Risks
+
+上传 PDF 后，左侧报告面板包含：
+
+- `指标`：展示结构化财务指标；如果当前后端未返回结构化指标，显示 `暂无结构化指标`。
+- `风险`：展示结构化风险项；如果当前后端未返回结构化风险，显示 `暂无结构化风险`。
+- `Source chunks`：展示 PDF 解析出的原文片段和页码，供核对来源。
+
+当前 demo 的 PDF 上传接口主要验证“PDF 解析和来源定位”闭环；metrics / risks 面板已经接入前端展示结构，后端没有返回结构化结果时会显示空状态。
+
+### 5. 提问示例
+
+在右侧聊天框输入以下任一问题：
+
+```text
+总结这份年报的核心经营表现，并列出主要风险
+```
+
+```text
+请用三点说明公司的收入、利润和现金流情况
+```
+
+```text
+这份财报有哪些经营风险、财务风险或审计风险？请给出依据
+```
+
+```text
+如果我是投资分析师，应该优先关注这份年报里的哪些信号？
+```
+
+### 6. Expected Output 示例
+
+聊天区预期会按 SSE 流式显示阶段状态：
+
+```text
+正在阅读问题并规划分析路径
+正在检索资料并执行研究工具
+正在生成回答
+正在校验回答依据
+回答完成
+```
+
+回答内容预期类似：
+
+```text
+这份年报显示公司在报告期内实现收入增长，但需要同时关注现金流变化和客户集中度风险。
+
+核心经营表现：
+1. 收入端：报告披露 Operating revenue，为判断主营业务规模提供依据。
+2. 利润端：报告披露 Net profit，可用于评估盈利能力。
+3. 现金流端：如果经营活动现金流下降，需要进一步核对短期偿债压力。
+
+主要风险：
+1. 经营风险：客户需求下降可能影响收入。
+2. 财务风险：现金流下降或短期借款增加可能带来流动性压力。
+```
+
+如果回答使用了知识库检索结果，页面会显示来源按钮；点击来源后，右侧来源面板会展示文件路径、chunk id 和原文摘录。
+
+### 7. Demo 验收清单
+
+- `GET /health` 返回 `status: ok`。
+- 前端可访问 `http://127.0.0.1:5173/`。
+- 上传 `tests/fixtures/sample-annual-report.pdf` 后可看到报告 metadata 和 source chunks。
+- `指标` 与 `风险` 区域可见；无结构化结果时显示空状态。
+- 聊天问题可流式返回回答。
+- 回答结束后可看到阶段 trace、来源或校验状态。
+
 它目前包含：
 
 - FastAPI 后端接口

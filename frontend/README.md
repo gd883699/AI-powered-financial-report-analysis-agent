@@ -1,32 +1,77 @@
-# React + TypeScript + Vite
+# Financial Report Analysis Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+这是财报分析 demo 的 React + Vite 前端。它负责：
 
-Currently, two official plugins are available:
+- 连接 FastAPI 后端健康检查。
+- 上传年报 PDF。
+- 展示报告 metadata、metrics、risks 和 source chunks。
+- 通过 POST SSE 消费流式聊天回答。
+- 展示回答来源和校验状态。
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Demo 启动
 
-## React Compiler
+先在项目根目录启动后端：
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+docker compose up -d api
+curl http://localhost:8000/health
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+再启动前端：
+
+```bash
+cd frontend
+npm install
+npm run dev -- --host 127.0.0.1
+```
+
+访问：
+
+```text
+http://127.0.0.1:5173/
+```
+
+默认后端地址是：
+
+```text
+http://localhost:8000
+```
+
+如果后端端口或地址不同：
+
+```bash
+VITE_API_BASE_URL=http://localhost:8000 npm run dev -- --host 127.0.0.1
+```
+
+## Demo Flow
+
+1. 打开页面后确认右上角显示模型名。
+2. 左侧点击 `上传 PDF`。
+3. 选择仓库内置样例：
+
+```text
+tests/fixtures/sample-annual-report.pdf
+```
+
+4. 查看报告 metadata、metrics、risks 和 source chunks。
+5. 在聊天框输入：
+
+```text
+总结这份年报的核心经营表现，并列出主要风险
+```
+
+预期现象：
+
+- 报告面板显示公司、年份、页数和文件名。
+- Source chunks 显示 PDF 原文片段。
+- Metrics / risks 区域可见；如果后端没有返回结构化项，会显示空状态。
+- 聊天回答按阶段流式生成。
+- 回答结束后可查看来源和校验状态。
+
+## 检查命令
+
+```bash
+npm run lint
+npm test
+npm run build
+```
