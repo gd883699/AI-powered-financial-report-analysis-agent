@@ -1,0 +1,26 @@
+{
+  "report_id": "alpha-2025",
+  "company": "Alpha Manufacturing Co",
+  "year": 2025,
+  "source_path": "alpha-2025-mini-report.txt",
+  "chunks": [
+    {
+      "chunk_id": "alpha-2025:p12:c0",
+      "page_start": 12,
+      "page_end": 12,
+      "text": "2025 年 Alpha Manufacturing Co 实现营业收入 1250.30 亿元，归母净利润 230.10 亿元。上述数据均来自合并利润表。"
+    },
+    {
+      "chunk_id": "alpha-2025:p13:c0",
+      "page_start": 13,
+      "page_end": 13,
+      "text": "2025 年经营活动产生的现金流量净额为 180.50 亿元，较上年保持稳定。"
+    },
+    {
+      "chunk_id": "alpha-2025:p27:c0",
+      "page_start": 27,
+      "page_end": 27,
+      "text": "公司主要客户集中度较高，前五大客户销售额占年度销售总额的 62%，若核心客户需求下降将影响收入。"
+    }
+  ]
+}

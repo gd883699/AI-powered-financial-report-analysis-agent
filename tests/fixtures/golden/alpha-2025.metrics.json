@@ -1,0 +1,23 @@
+[
+  {
+    "name": "营业收入",
+    "value": "1250.30",
+    "period": "2025 年度",
+    "source_page": 12,
+    "source_chunk_id": "alpha-2025:p12:c0"
+  },
+  {
+    "name": "归母净利润",
+    "value": "230.10",
+    "period": "2025 年度",
+    "source_page": 12,
+    "source_chunk_id": "alpha-2025:p12:c0"
+  },
+  {
+    "name": "经营活动产生的现金流量净额",
+    "value": "180.50",
+    "period": "2025 年度",
+    "source_page": 13,
+    "source_chunk_id": "alpha-2025:p13:c0"
+  }
+]

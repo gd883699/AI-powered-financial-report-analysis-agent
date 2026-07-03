@@ -1,0 +1,20 @@
+{
+  "report_id": "gamma-2025",
+  "company": "Gamma Energy Ltd",
+  "year": 2025,
+  "source_path": "gamma-2025-mini-report.txt",
+  "chunks": [
+    {
+      "chunk_id": "gamma-2025:p5:c0",
+      "page_start": 5,
+      "page_end": 5,
+      "text": "2025 年 Gamma Energy Ltd 实现营业收入 430.00 亿元，归母净利润 18.70 亿元。"
+    },
+    {
+      "chunk_id": "gamma-2025:p31:c0",
+      "page_start": 31,
+      "page_end": 31,
+      "text": "报告期内短期借款增加，利息支出上升，公司将继续优化债务结构。"
+    }
+  ]
+}

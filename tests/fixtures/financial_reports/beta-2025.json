@@ -1,0 +1,20 @@
+{
+  "report_id": "beta-2025",
+  "company": "Beta Retail Group",
+  "year": 2025,
+  "source_path": "beta-2025-mini-report.txt",
+  "chunks": [
+    {
+      "chunk_id": "beta-2025:p8:c0",
+      "page_start": 8,
+      "page_end": 8,
+      "text": "2025 年 Beta Retail Group 实现营业收入 860.00 亿元，归母净利润 41.20 亿元。"
+    },
+    {
+      "chunk_id": "beta-2025:p18:c0",
+      "page_start": 18,
+      "page_end": 18,
+      "text": "公司客户结构较为分散，线上渠道收入增长，库存周转效率改善。"
+    }
+  ]
+}
