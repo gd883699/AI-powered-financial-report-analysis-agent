@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -15,6 +16,7 @@ class RetrievedChunk:
     report_id: str | None = None
     company: str | None = None
     year: int | None = None
+    page_number: int | None = None
 
 
 class VectorStore(Protocol):
@@ -45,6 +47,13 @@ def _chunk_key(chunk: DocumentChunk) -> str:
     }
     encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
+
+
+def _page_number_from_chunk_id(chunk_id: str) -> int | None:
+    match = re.search(r":page-(\d+):", chunk_id)
+    if match is None:
+        return None
+    return int(match.group(1))
 
 
 def _with_report_metadata(
@@ -97,6 +106,14 @@ def _metadata_filter(
     return " and ".join(parts) if parts else None
 
 
+def _query_terms(query: str) -> set[str]:
+    normalized = query.lower()
+    terms = {term for term in re.split(r"\W+", normalized) if term}
+    cjk_text = "".join(re.findall(r"[\u4e00-\u9fff]", normalized))
+    terms.update(cjk_text[index : index + 2] for index in range(max(len(cjk_text) - 1, 0)))
+    return terms
+
+
 class InMemoryVectorStore:
     def __init__(self) -> None:
         self._chunks: list[DocumentChunk] = []
@@ -124,7 +141,7 @@ class InMemoryVectorStore:
         company: str | None = None,
         year: int | None = None,
     ) -> list[RetrievedChunk]:
-        query_terms = {term.lower() for term in query.split() if term.strip()}
+        query_terms = _query_terms(query)
         scored: list[RetrievedChunk] = []
 
         for chunk in self._chunks:
@@ -142,6 +159,7 @@ class InMemoryVectorStore:
                         report_id=chunk.report_id,
                         company=chunk.company,
                         year=chunk.year,
+                        page_number=_page_number_from_chunk_id(chunk.chunk_id),
                     )
                 )
 
@@ -182,7 +200,11 @@ class MilvusVectorStore:
         company: str | None = None,
         year: int | None = None,
     ) -> list[RetrievedChunk]:
-        docs_with_scores = self._vector_store.similarity_search_with_score(query, k=limit)
+        filter_expression = _metadata_filter(report_id=report_id, company=company, year=year)
+        search_kwargs = {"k": limit}
+        if filter_expression is not None:
+            search_kwargs["expr"] = filter_expression
+        docs_with_scores = self._vector_store.similarity_search_with_score(query, **search_kwargs)
         results = []
         for doc, score in docs_with_scores:
             chunk = DocumentChunk(
@@ -204,6 +226,7 @@ class MilvusVectorStore:
                     report_id=chunk.report_id,
                     company=chunk.company,
                     year=chunk.year,
+                    page_number=_page_number_from_chunk_id(chunk.chunk_id),
                 )
             )
         return results
@@ -289,6 +312,7 @@ class MilvusClientVectorStore:
                 report_id=str(item.get("entity", {}).get("report_id", "")) or None,
                 company=str(item.get("entity", {}).get("company", "")) or None,
                 year=int(item.get("entity", {}).get("year", 0)) or None,
+                page_number=_page_number_from_chunk_id(str(item.get("entity", {}).get("chunk_id", ""))),
             )
             for item in (results[0] if results else [])
         ]

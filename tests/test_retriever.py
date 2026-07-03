@@ -88,6 +88,25 @@ def test_milvus_vector_store_close_is_optional():
     MilvusVectorStore(object()).close()
 
 
+def test_milvus_vector_store_pushes_report_filter_to_similarity_search():
+    calls = []
+
+    class RawStore:
+        def similarity_search_with_score(self, *args, **kwargs):
+            calls.append((args, kwargs))
+            return []
+
+    store = MilvusVectorStore(RawStore())
+
+    assert store.search("Revenue", limit=2, report_id="rpt-2025") == []
+    assert calls == [
+        (
+            ("Revenue",),
+            {"k": 2, "expr": 'report_id == "rpt-2025"'},
+        )
+    ]
+
+
 def test_milvus_client_vector_store_indexes_and_searches_chunks():
     calls = []
 

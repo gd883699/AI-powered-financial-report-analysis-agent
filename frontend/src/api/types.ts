@@ -11,6 +11,8 @@ export type SourceReference = {
   title: string | null
   chunk_id: string
   excerpt: string
+  report_id?: string
+  page_number?: number
 }
 
 export type ReportMetadata = {

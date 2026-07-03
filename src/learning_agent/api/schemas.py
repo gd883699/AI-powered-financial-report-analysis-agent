@@ -6,6 +6,7 @@ from learning_agent.reports.finance import Metric, Risk
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1)
     session_id: str | None = None
+    report_id: str | None = None
 
     @field_validator("message")
     @classmethod

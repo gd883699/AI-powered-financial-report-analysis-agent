@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from learning_agent.api.app import create_app
 from learning_agent.config import Settings
 from learning_agent.agent.memory import DisabledSessionMemory, InMemorySessionMemory
+from learning_agent.knowledge.documents import DocumentChunk
 from learning_agent.knowledge.retriever import InMemoryVectorStore
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
@@ -226,6 +227,36 @@ def test_chat_stream_uses_session_id_to_restore_memory_context():
     snapshot = memory.load("session-1")
     assert [message.content for message in snapshot.chat_history] == ["第一问", "回答1", "继续", "回答2"]
     assert "verification:" in snapshot.intermediate_reasoning_summary
+
+
+def test_chat_stream_passes_report_id_scope_to_retrieval_and_metadata():
+    store = InMemoryVectorStore()
+    store.add_chunks(
+        [DocumentChunk(text="2024 年报显示收入为 80 亿元。", source_path="acme-2024.pdf", chunk_id="acme-2024.pdf:page-8:chunk-0")],
+        report_id="rpt-2024",
+    )
+    store.add_chunks(
+        [DocumentChunk(text="2025 年报显示收入为 120 亿元。", source_path="acme-2025.pdf", chunk_id="acme-2025.pdf:page-12:chunk-0")],
+        report_id="rpt-2025",
+    )
+    app = create_app(
+        vector_store=store,
+        chat_model=FakeChatModel(),
+        chat_model_ready=True,
+        embedding_model_ready=True,
+        vector_store_ready=True,
+    )
+
+    response = TestClient(app).post(
+        "/chat/stream",
+        json={"message": "收入是多少？", "report_id": "rpt-2025"},
+    )
+
+    assert response.status_code == 200
+    assert '"report_id":"rpt-2025"' in response.text
+    assert '"page_number":12' in response.text
+    assert "2025 年报显示收入为 120 亿元。" in response.text
+    assert "2024 年报显示收入为 80 亿元。" not in response.text
 
 
 def test_chat_stream_skips_memory_when_session_memory_is_disabled():

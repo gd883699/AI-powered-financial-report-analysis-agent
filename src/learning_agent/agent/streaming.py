@@ -8,7 +8,7 @@ from learning_agent.agent.memory import (
     build_intermediate_reasoning_summary,
     build_memory_context,
 )
-from learning_agent.agent.graph import reading_stage, research_tools_stage, verification_stage
+from learning_agent.agent.graph import format_context_chunk, reading_stage, research_tools_stage, verification_stage
 from learning_agent.agent.prompts import build_answer_prompt
 from learning_agent.agent.state import AgentState
 from learning_agent.knowledge.retriever import VectorStore
@@ -42,16 +42,21 @@ def _chunk_text(chunk: Any) -> str:
     return str(content)
 
 
-def _source_payload(state: AgentState) -> list[dict[str, str | None]]:
-    return [
-        {
+def _source_payload(state: AgentState) -> list[dict[str, Any]]:
+    sources = []
+    for chunk in state.get("retrieved_chunks", []):
+        payload = {
             "path": chunk.source_path,
             "title": Path(chunk.source_path).stem,
             "chunk_id": chunk.chunk_id,
             "excerpt": chunk.text,
         }
-        for chunk in state.get("retrieved_chunks", [])
-    ]
+        if chunk.report_id is not None:
+            payload["report_id"] = chunk.report_id
+        if chunk.page_number is not None:
+            payload["page_number"] = chunk.page_number
+        sources.append(payload)
+    return sources
 
 
 async def stream_learning_agent(
@@ -61,20 +66,21 @@ async def stream_learning_agent(
     model_name: str,
     session_id: str | None = None,
     session_memory: SessionMemory | None = None,
+    report_id: str | None = None,
 ) -> AsyncIterator[StreamEvent]:
     memory_context = ""
     if session_id and session_memory is not None:
         memory_context = build_memory_context(session_memory.load(session_id))
 
-    state: AgentState = reading_stage({"message": message, "memory_context": memory_context})
+    state: AgentState = reading_stage(
+        {"message": message, "memory_context": memory_context, "report_id": report_id}
+    )
     yield _event("status", state["stage_events"][-1])
 
     state = await asyncio.to_thread(research_tools_stage, state, vector_store)
     yield _event("status", state["stage_events"][-1])
 
-    context = "\n\n".join(
-        f"来源：{chunk.source_path}\n{chunk.text}" for chunk in state.get("retrieved_chunks", [])
-    )
+    context = "\n\n".join(format_context_chunk(chunk) for chunk in state.get("retrieved_chunks", []))
     tool_results = "\n\n".join(state.get("tool_answer_parts", []))
     prompt = build_answer_prompt(message, context, tool_results, memory_context)
 

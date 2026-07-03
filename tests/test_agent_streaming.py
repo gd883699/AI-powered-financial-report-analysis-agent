@@ -119,6 +119,54 @@ def test_stream_learning_agent_emits_status_deltas_and_metadata():
     assert events[-1]["data"] == {"stage": "completed", "message": "回答完成"}
 
 
+def test_stream_learning_agent_scopes_retrieval_to_report_id_and_returns_page_sources():
+    store = InMemoryVectorStore()
+    store.add_chunks(
+        [
+            DocumentChunk(
+                text="2024 年报显示收入为 80 亿元。",
+                source_path="reports/acme-2024.pdf",
+                chunk_id="reports/acme-2024.pdf:page-8:chunk-0",
+            )
+        ],
+        report_id="rpt-2024",
+    )
+    store.add_chunks(
+        [
+            DocumentChunk(
+                text="2025 年报显示收入为 120 亿元。",
+                source_path="reports/acme-2025.pdf",
+                chunk_id="reports/acme-2025.pdf:page-12:chunk-0",
+            )
+        ],
+        report_id="rpt-2025",
+    )
+
+    events = collect_events(
+        stream_learning_agent(
+            "收入是多少？",
+            store,
+            FakeStreamingChatModel(expected_prompt="第 12 页"),
+            model_name="deepseek-v4-flash",
+            report_id="rpt-2025",
+        )
+    )
+
+    metadata = events[-2]["data"]
+    assert metadata["tools_used"] == ["search_learning_notes"]
+    assert metadata["sources"] == [
+        {
+            "path": "reports/acme-2025.pdf",
+            "title": "acme-2025",
+            "chunk_id": "reports/acme-2025.pdf:page-12:chunk-0",
+            "excerpt": "2025 年报显示收入为 120 亿元。",
+            "report_id": "rpt-2025",
+            "page_number": 12,
+        }
+    ]
+    assert "2024 年报" not in metadata["sources"][0]["excerpt"]
+
+
 def test_stream_learning_agent_reports_running_tools_for_study_plan():
     events = collect_events(
         stream_learning_agent(

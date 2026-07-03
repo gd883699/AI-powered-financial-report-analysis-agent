@@ -15,11 +15,12 @@ export async function getHealth(): Promise<HealthResponse> {
 export async function* streamChat(
   message: string,
   signal?: AbortSignal,
+  reportId?: string,
 ): AsyncGenerator<SseEvent> {
   const response = await fetch(`${API_BASE_URL}/chat/stream`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify({ message, ...(reportId ? { report_id: reportId } : {}) }),
     signal,
   })
 

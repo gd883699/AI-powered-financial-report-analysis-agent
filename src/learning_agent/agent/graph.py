@@ -79,6 +79,12 @@ def _append_stage(state: AgentState, stage: str) -> AgentState:
 
 def reading_stage(state: AgentState) -> AgentState:
     selected_tools = choose_tools(state["message"])
+    if (
+        state.get("report_id")
+        and "calculate" not in selected_tools
+        and "search_learning_notes" not in selected_tools
+    ):
+        selected_tools.append("search_learning_notes")
     support_required = "search_learning_notes" in selected_tools
     return {
         **_append_stage(state, READING_STAGE),
@@ -98,7 +104,11 @@ def run_tools(state: AgentState, vector_store: VectorStore) -> AgentState:
     answer_parts = []
 
     if "search_learning_notes" in selected:
-        retrieved_chunks = search_learning_notes(state["message"], vector_store)
+        retrieved_chunks = search_learning_notes(
+            state["message"],
+            vector_store,
+            report_id=state.get("report_id"),
+        )
         tools_used.append("search_learning_notes")
     if "create_study_plan" in selected:
         plan = create_study_plan(state["message"], days=7)
@@ -127,7 +137,7 @@ def research_tools_stage(state: AgentState, vector_store: VectorStore) -> AgentS
 def research_stage(state: AgentState, vector_store: VectorStore, chat_model: Any) -> AgentState:
     state = research_tools_stage(state, vector_store)
     chunks = state.get("retrieved_chunks", [])
-    context = "\n\n".join(f"来源：{chunk.source_path}\n{chunk.text}" for chunk in chunks)
+    context = "\n\n".join(format_context_chunk(chunk) for chunk in chunks)
     tool_results = "\n\n".join(state.get("tool_answer_parts", []))
     prompt = build_answer_prompt(
         state["message"],
@@ -181,6 +191,23 @@ def run_learning_agent(
     vector_store: VectorStore,
     chat_model: Any,
     memory_context: str = "",
+    report_id: str | None = None,
 ) -> AgentState:
     app = build_graph(vector_store, chat_model)
-    return app.invoke({"message": message, "memory_context": memory_context})
+    return app.invoke(
+        {
+            "message": message,
+            "memory_context": memory_context,
+            "report_id": report_id,
+        }
+    )
+
+
+def format_context_chunk(chunk) -> str:
+    parts = [f"来源：{chunk.source_path}", f"chunk：{chunk.chunk_id}"]
+    if chunk.report_id:
+        parts.append(f"report_id：{chunk.report_id}")
+    if chunk.page_number is not None:
+        parts.append(f"页码：第 {chunk.page_number} 页")
+    parts.append(chunk.text)
+    return "\n".join(parts)

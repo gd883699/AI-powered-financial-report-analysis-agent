@@ -360,6 +360,7 @@ def create_app(
                     model_name=resolved_model_name,
                     session_id=request.session_id,
                     session_memory=runtime.session_memory,
+                    report_id=request.report_id,
                 ):
                     yield format_sse(item["event"], item["data"])
                 runtime.mark_chat_model_ready()

@@ -15,6 +15,14 @@ def test_chat_request_rejects_blank_message():
         ChatRequest(message="   ")
 
 
+def test_chat_request_accepts_optional_report_scope():
+    request = ChatRequest(message="收入是多少？", report_id="rpt-2025")
+
+    assert request.message == "收入是多少？"
+    assert request.report_id == "rpt-2025"
+    assert request.session_id is None
+
+
 def test_index_result_shape():
     result = IndexResult(
         files_indexed=2,

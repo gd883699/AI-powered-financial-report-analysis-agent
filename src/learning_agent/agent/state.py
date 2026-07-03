@@ -15,6 +15,7 @@ class UnsupportedClaim(TypedDict):
 
 class AgentState(TypedDict, total=False):
     message: str
+    report_id: str | None
     memory_context: str
     current_stage: str
     stage_trace: list[str]
