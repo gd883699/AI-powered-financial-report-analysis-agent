@@ -61,9 +61,14 @@ function App() {
       const result = await analyzeReportPdf(file)
       setReport(result)
       setReportStatus('ready')
-    } catch {
+    } catch (error) {
       setReportStatus('error')
-      setReportError('报告上传或解析失败，请检查 PDF 文件。')
+      const message = error instanceof Error ? error.message.trim() : ''
+      setReportError(
+        message
+          ? `报告分析失败：${message}`
+          : '报告上传或解析失败，请检查 PDF 文件。',
+      )
     }
   }
 

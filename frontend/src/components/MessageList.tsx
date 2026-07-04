@@ -12,6 +12,8 @@ type MessageListProps = {
   onCitation: (index: number) => void
 }
 
+const generationHints = ['检索年报上下文', '组织财务分析要点', '校验证据与页码']
+
 export function MessageList({
   messages,
   status,
@@ -57,6 +59,14 @@ export function MessageList({
                 <RefreshCw aria-hidden="true" />
                 重试
               </button>
+            </div>
+          ) : null}
+
+          {message.role === 'assistant' && message.status === 'streaming' ? (
+            <div className="generation-hints" aria-label="模型生成进度提示">
+              {generationHints.map((hint) => (
+                <span key={hint}>{hint}</span>
+              ))}
             </div>
           ) : null}
         </article>

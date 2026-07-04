@@ -65,8 +65,6 @@ def analyze_pdf_report(
     ]
 
     risk_items = extract_risks(finance_chunks, chat_model)
-    if not risk_items:
-        raise ReportAnalysisError("risk extraction returned no grounded risks")
     risks = [
         Risk(
             risk_id=f"{report_id}:risk:{index}",

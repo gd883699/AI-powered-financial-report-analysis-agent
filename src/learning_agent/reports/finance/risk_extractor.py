@@ -41,11 +41,12 @@ def extract_risks(chunks: list[Any], chat_model: Any) -> list[RiskItem]:
     response = chat_model.invoke(prompt)
     content = response.content if hasattr(response, "content") else str(response)
     payload = _parse_payload(content)
-    return [
-        risk
-        for risk in payload.risks
-        if _is_grounded(risk, evidence_chunks)
-    ]
+    grounded_risks: list[RiskItem] = []
+    for risk in payload.risks:
+        grounded_risk = _ground_risk(risk, evidence_chunks)
+        if grounded_risk is not None:
+            grounded_risks.append(grounded_risk)
+    return grounded_risks
 
 
 def _normalize_chunk(chunk: Any) -> _EvidenceChunk:
@@ -92,11 +93,54 @@ def _parse_payload(content: str) -> _RiskExtractionPayload:
         raise RiskExtractionError("risk extraction model returned invalid JSON") from exc
 
 
-def _is_grounded(risk: RiskItem, chunks: list[_EvidenceChunk]) -> bool:
+def _ground_risk(risk: RiskItem, chunks: list[_EvidenceChunk]) -> RiskItem | None:
     chunk_by_id = {chunk.chunk_id: chunk for chunk in chunks}
     chunk = chunk_by_id.get(risk.evidence.chunk)
     if chunk is None:
-        return False
+        return None
     if risk.evidence.page != chunk.page:
-        return False
-    return risk.evidence.excerpt.strip() in chunk.text
+        return None
+
+    excerpt = _locate_evidence_excerpt(risk.evidence.excerpt, chunk.text)
+    if excerpt is None:
+        return None
+    if excerpt == risk.evidence.excerpt:
+        return risk
+    return risk.model_copy(
+        update={"evidence": risk.evidence.model_copy(update={"excerpt": excerpt})}
+    )
+
+
+def _locate_evidence_excerpt(excerpt: str, source_text: str) -> str | None:
+    exact_excerpt = excerpt.strip()
+    if not exact_excerpt:
+        return None
+    if exact_excerpt in source_text:
+        return exact_excerpt
+
+    normalized_excerpt = _normalize_evidence_text(exact_excerpt)
+    normalized_source, source_offsets = _normalize_evidence_text_with_offsets(source_text)
+    if len(normalized_excerpt) < 6:
+        return None
+    start = normalized_source.find(normalized_excerpt)
+    if start < 0:
+        return None
+
+    end = start + len(normalized_excerpt) - 1
+    source_start = source_offsets[start]
+    source_end = source_offsets[end] + 1
+    return source_text[source_start:source_end].strip()
+
+
+def _normalize_evidence_text(text: str) -> str:
+    return "".join(char.casefold() for char in text if char.isalnum())
+
+
+def _normalize_evidence_text_with_offsets(text: str) -> tuple[str, list[int]]:
+    normalized_chars: list[str] = []
+    offsets: list[int] = []
+    for index, char in enumerate(text):
+        if char.isalnum():
+            normalized_chars.append(char.casefold())
+            offsets.append(index)
+    return "".join(normalized_chars), offsets

@@ -140,3 +140,76 @@ def test_extract_risks_discards_items_without_matching_chunk_evidence():
 
     assert len(risks) == 1
     assert risks[0].risk_type == "audit"
+
+
+def test_extract_risks_accepts_evidence_with_case_whitespace_and_punctuation_drift():
+    chunks = [
+        MockChunk(
+            "chunk-market",
+            "The Company faces supply-chain disruption,\n"
+            "including COMPONENT shortages and logistics delays.",
+            21,
+        )
+    ]
+    model = MockRiskModel(
+        {
+            "risks": [
+                {
+                    "risk_type": "operating",
+                    "description": "Supply chain disruption may delay production.",
+                    "severity": "medium",
+                    "evidence": {
+                        "chunk": "chunk-market",
+                        "page": 21,
+                        "excerpt": "the company faces supply chain disruption including component shortages",
+                    },
+                }
+            ]
+        }
+    )
+
+    risks = extract_risks(chunks, model)
+
+    assert len(risks) == 1
+    assert risks[0].evidence.excerpt == (
+        "The Company faces supply-chain disruption,\n"
+        "including COMPONENT shortages"
+    )
+
+
+def test_extract_risks_discards_invalid_page_and_nonexistent_evidence_text():
+    chunks = [
+        MockChunk(
+            "chunk-market",
+            "The Company faces supply-chain disruption, including component shortages.",
+            21,
+        )
+    ]
+    model = MockRiskModel(
+        {
+            "risks": [
+                {
+                    "risk_type": "operating",
+                    "description": "Wrong page should not be accepted.",
+                    "severity": "medium",
+                    "evidence": {
+                        "chunk": "chunk-market",
+                        "page": 22,
+                        "excerpt": "The Company faces supply-chain disruption",
+                    },
+                },
+                {
+                    "risk_type": "financial",
+                    "description": "Unrelated evidence should not be accepted.",
+                    "severity": "high",
+                    "evidence": {
+                        "chunk": "chunk-market",
+                        "page": 21,
+                        "excerpt": "The Company has breached debt covenants",
+                    },
+                },
+            ]
+        }
+    )
+
+    assert extract_risks(chunks, model) == []

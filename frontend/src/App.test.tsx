@@ -107,10 +107,31 @@ describe('App', () => {
 
     expect(analyzeReportPdf).toHaveBeenCalledWith(file)
     expect(await screen.findByText('Example Technology Co Ltd')).toBeVisible()
+    expect(screen.getByText('2025 · 2 页 · 1 指标 · 1 风险')).toBeVisible()
+    expect(screen.queryByRole('cell', { name: '营业收入' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Example Technology Co Ltd/ }))
+
     expect(screen.getByRole('columnheader', { name: '指标' })).toBeVisible()
     expect(screen.getByRole('cell', { name: '营业收入' })).toBeVisible()
     expect(screen.getByText('现金流风险')).toBeVisible()
     expect(screen.getByText('chunk-revenue')).toBeVisible()
+  })
+
+  it('shows report processing hints while analysis is running', async () => {
+    vi.mocked(analyzeReportPdf).mockImplementationOnce(() => new Promise(() => {}))
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.upload(
+      await screen.findByLabelText('上传年报 PDF'),
+      new File(['fake pdf'], 'example-2025.pdf', { type: 'application/pdf' }),
+    )
+
+    expect(await screen.findByText('正在读取 PDF 文本与页码')).toBeVisible()
+    expect(screen.getByText('正在提取财务指标')).toBeVisible()
+    expect(screen.getByText('正在识别风险与证据')).toBeVisible()
+    expect(screen.getByText('正在写入向量索引')).toBeVisible()
   })
 
   it('binds chat requests to the active analyzed report', async () => {
@@ -130,5 +151,69 @@ describe('App', () => {
       { reportId: 'example-2025' },
       expect.any(AbortSignal),
     )
+  })
+
+  it('shows generation hints while the assistant is streaming', async () => {
+    let finishStream: () => void = () => {}
+    vi.mocked(streamChat).mockImplementationOnce(async function* () {
+      yield {
+        event: 'status',
+        data: {
+          stage: 'research',
+          message: '正在检索资料并执行研究工具',
+        },
+      }
+      await new Promise<void>((resolve) => {
+        finishStream = resolve
+      })
+    })
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.upload(
+      await screen.findByLabelText('上传年报 PDF'),
+      new File(['fake pdf'], 'example-2025.pdf', { type: 'application/pdf' }),
+    )
+    await user.click(await screen.findByRole('button', { name: /总结这份年报/ }))
+
+    expect(await screen.findByText('检索年报上下文')).toBeVisible()
+    expect(screen.getByText('组织财务分析要点')).toBeVisible()
+    expect(screen.getByText('校验证据与页码')).toBeVisible()
+
+    finishStream()
+  })
+
+  it('shows backend detail when PDF analysis fails', async () => {
+    vi.mocked(analyzeReportPdf).mockRejectedValueOnce(
+      new Error('risk extraction returned no grounded risks'),
+    )
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.upload(
+      await screen.findByLabelText('上传年报 PDF'),
+      new File(['fake pdf'], 'example-2025.pdf', { type: 'application/pdf' }),
+    )
+
+    expect(
+      await screen.findByText(
+        '报告分析失败：risk extraction returned no grounded risks',
+      ),
+    ).toBeVisible()
+  })
+
+  it('falls back to a friendly upload error when PDF analysis has no readable message', async () => {
+    vi.mocked(analyzeReportPdf).mockRejectedValueOnce(new Error(''))
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.upload(
+      await screen.findByLabelText('上传年报 PDF'),
+      new File(['fake pdf'], 'example-2025.pdf', { type: 'application/pdf' }),
+    )
+
+    expect(
+      await screen.findByText('报告上传或解析失败，请检查 PDF 文件。'),
+    ).toBeVisible()
   })
 })

@@ -62,6 +62,39 @@ describe('analyzeReportPdf', () => {
 
     await expect(uploadReportPdf(new File(['pdf'], 'example.pdf'))).resolves.toEqual(payload)
   })
+
+  it('throws backend JSON detail when report analysis fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 422,
+        json: vi.fn().mockResolvedValue({
+          detail: 'risk extraction returned no grounded risks',
+        }),
+      }),
+    )
+
+    await expect(analyzeReportPdf(new File(['pdf'], 'example.pdf'))).rejects.toThrow(
+      'risk extraction returned no grounded risks',
+    )
+  })
+
+  it('throws plain text error details when report analysis fails without JSON', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 500,
+        json: vi.fn().mockRejectedValue(new SyntaxError('invalid json')),
+        text: vi.fn().mockResolvedValue('upstream parser crashed'),
+      }),
+    )
+
+    await expect(analyzeReportPdf(new File(['pdf'], 'example.pdf'))).rejects.toThrow(
+      'upstream parser crashed',
+    )
+  })
 })
 
 describe('streamChat', () => {

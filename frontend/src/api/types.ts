@@ -12,7 +12,6 @@ export type SourceReference = {
   chunk_id: string
   excerpt: string
   report_id?: string
-  page_number?: number
   page_number?: number | null
 }
 

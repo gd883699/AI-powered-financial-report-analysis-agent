@@ -62,6 +62,17 @@ class FakeReportAnalysisChatModel(FakeChatModel):
         )
 
 
+class EmptyRiskReportAnalysisChatModel(FakeReportAnalysisChatModel):
+    def invoke(self, prompt: str):
+        class Response:
+            def __init__(self, content: str) -> None:
+                self.content = content
+
+        if "FinancialMetric" in prompt:
+            return super().invoke(prompt)
+        return Response('{"risks":[]}')
+
+
 class RecordingStreamingChatModel:
     def __init__(self):
         self.prompts = []
@@ -236,6 +247,26 @@ def test_analyze_report_pdf_indexes_chunks_and_returns_metrics_and_risks():
     indexed = store.search("Operating", report_id=payload["report_id"], limit=10)
     assert indexed
     assert {result.report_id for result in indexed} == {payload["report_id"]}
+
+
+def test_analyze_report_pdf_succeeds_when_risk_extraction_returns_no_grounded_risks():
+    store = InMemoryVectorStore()
+    app = create_app(vector_store=store, chat_model=EmptyRiskReportAnalysisChatModel())
+    pdf_path = FIXTURES_DIR / "sample-annual-report.pdf"
+
+    with pdf_path.open("rb") as file:
+        response = TestClient(app).post(
+            "/reports/pdf/analyze",
+            files={"file": ("sample-annual-report.pdf", file, "application/pdf")},
+        )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["chunks"]
+    assert payload["metrics"]
+    assert payload["risks"] == []
+    indexed = store.search("Operating", report_id=payload["report_id"], limit=10)
+    assert indexed
 
 
 def test_analyze_report_pdf_returns_clear_error_for_broken_pdf():

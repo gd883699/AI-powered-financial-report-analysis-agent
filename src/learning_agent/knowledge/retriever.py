@@ -291,6 +291,7 @@ class MilvusClientVectorStore:
     ) -> list[RetrievedChunk]:
         vector = self._embeddings.embed_query(query)
         self._ensure_collection(len(vector))
+        self._load_collection_for_search()
         filter_expression = _metadata_filter(report_id=report_id, company=company, year=year)
         search_kwargs = {
             "collection_name": self._collection_name,
@@ -336,6 +337,11 @@ class MilvusClientVectorStore:
             metric_type="COSINE",
             auto_id=True,
         )
+
+    def _load_collection_for_search(self) -> None:
+        load_collection = getattr(self._client, "load_collection", None)
+        if callable(load_collection):
+            load_collection(collection_name=self._collection_name)
 
     def _create_report_collection(self, dimension: int) -> None:
         from pymilvus import DataType

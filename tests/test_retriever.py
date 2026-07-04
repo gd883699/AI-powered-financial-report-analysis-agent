@@ -233,6 +233,45 @@ def test_milvus_client_vector_store_filters_company_and_year():
     ]
 
 
+def test_milvus_client_vector_store_loads_collection_before_search_when_supported():
+    calls = []
+
+    class FakeClient:
+        def has_collection(self, collection_name):
+            calls.append(("has_collection", collection_name))
+            return True
+
+        def load_collection(self, **kwargs):
+            calls.append(("load_collection", kwargs))
+
+        def search(self, **kwargs):
+            calls.append(("search", kwargs))
+            return [[]]
+
+    class FakeEmbeddings:
+        def embed_query(self, text):
+            return [0.1, 0.2, 0.3]
+
+    store = MilvusClientVectorStore(FakeClient(), "learning_notes", FakeEmbeddings())
+
+    assert store.search("Revenue", report_id="rpt-2025") == []
+
+    assert calls == [
+        ("has_collection", "learning_notes"),
+        ("load_collection", {"collection_name": "learning_notes"}),
+        (
+            "search",
+            {
+                "collection_name": "learning_notes",
+                "data": [[0.1, 0.2, 0.3]],
+                "limit": 4,
+                "filter": 'report_id == "rpt-2025"',
+                "output_fields": ["text", "source_path", "chunk_id", "report_id", "company", "year"],
+            },
+        ),
+    ]
+
+
 def test_milvus_client_vector_store_creates_report_metadata_schema():
     calls = []
 

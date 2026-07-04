@@ -4,16 +4,13 @@ import json
 import re
 from typing import Any
 
-from pydantic import TypeAdapter, ValidationError
+from pydantic import ValidationError
 
 from learning_agent.reports.finance.models import Chunk, FinancialMetric
 
 
 class FinancialMetricExtractionError(ValueError):
     pass
-
-
-_FINANCIAL_METRIC_LIST = TypeAdapter(list[FinancialMetric])
 
 
 def build_financial_metric_extraction_prompt(chunks: list[Chunk]) -> str:
@@ -68,10 +65,19 @@ def _parse_metric_response(content: str) -> list[FinancialMetric]:
     if not isinstance(raw, list):
         raise FinancialMetricExtractionError("LLM response must be a JSON array")
 
-    try:
-        return _FINANCIAL_METRIC_LIST.validate_python(raw)
-    except ValidationError as exc:
-        raise FinancialMetricExtractionError("LLM response does not match FinancialMetric schema") from exc
+    metrics: list[FinancialMetric] = []
+    schema_error: ValidationError | None = None
+    for item in raw:
+        try:
+            metrics.append(FinancialMetric.model_validate(item))
+        except ValidationError as exc:
+            schema_error = exc
+
+    if metrics:
+        return metrics
+    if schema_error is not None:
+        raise FinancialMetricExtractionError("LLM response does not match FinancialMetric schema") from schema_error
+    return []
 
 
 def _strip_json_fence(content: str) -> str:
